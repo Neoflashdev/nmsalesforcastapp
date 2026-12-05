@@ -57,3 +57,10 @@ Date: 2026-12-05
 Decision: Training forecasts the current month when run on day 1-7 (otherwise next month), trains only on complete months, Pelmadulla only, excluding deleted rows. A weekly keepalive job re-enables the scheduled workflow.
 Reason: Runs on the 1st were predicting a month too far ahead; GitHub disabled the schedule for inactivity.
 Impact: .github/workflows/retrain.yml, scratch/train_xgboost.py. `--dry-run` reads only.
+
+---
+
+Date: 2026-12-05
+Decision: Excluding stock-out days may raise the baseline rate by at most 1.25x over the all-days average (MAX_STOCKOUT_UPLIFT).
+Reason: User chose a cap. Uncapped, the baseline WAPE was 121% (Jul-Oct 2026); at 1.25x it is 107%; with no exclusion 99%.
+Impact: src/services/forecast.ts and scratch/forecast_eval.py. Phase 2 daily demand should use the same cap.

@@ -3,6 +3,7 @@ from datetime import date, timedelta
 
 BASELINE_WINDOW_DAYS = 84   # 12 weeks
 MIN_AVAILABLE_DAYS = 14     # below this the stock-out exclusion is not trusted
+MAX_STOCKOUT_UPLIFT = 1.25  # max rate increase from excluding stock-out days
 
 
 def build_daily(rows):
@@ -38,7 +39,7 @@ def product_available_days(pid, sold_daily, received_daily, as_of, first_sale_da
     days = available_days(received_daily.get(pid), sold_daily.get(pid, {}), start, as_of)
     if days < MIN_AVAILABLE_DAYS:
         days = (as_of - start).days
-    return start, days
+    return start, max(days, (as_of - start).days / MAX_STOCKOUT_UPLIFT)
 
 
 def month_start(month):

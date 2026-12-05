@@ -12,8 +12,13 @@ for (let i = 0; i < 42; i++) {
 }
 const stocks = [{ product_id: 'p', quantity_in: 42, grn_date: iso(0) }];
 const h = f.buildHistory(headers, details, [], stocks);
-// March has 31 days; stock-out days must not count as zero demand
-assert.strictEqual(Math.round(f.baselineMonthQty(h, 'p', '2026-03', iso(84))), 31);
+// March has 31 days. Excluding the stock-out days would give 31; the 1.25x cap holds it to 19.4
+assert.strictEqual(Math.round(f.baselineMonthQty(h, 'p', '2026-03', iso(84))), 19);
+// A short stock-out (below the cap) is excluded fully: 70 sold in 70 available days
+const h1 = f.buildHistory(headers.concat(Array.from({ length: 28 }, (_, i) => ({ id: 'x' + i, date: iso(42 + i) }))),
+  details.concat(Array.from({ length: 28 }, (_, i) => ({ sales_header_id: 'x' + i, product_id: 'p', quantity: 1 }))),
+  [], [{ product_id: 'p', quantity_in: 70, grn_date: iso(0) }]);
+assert.strictEqual(Math.round(f.baselineMonthQty(h1, 'p', '2026-03', iso(84))), 31);
 // Without stock records every day counts
 const h2 = f.buildHistory(headers, details, [], []);
 assert.strictEqual(Math.round(f.baselineMonthQty(h2, 'p', '2026-03', iso(84))), 16);

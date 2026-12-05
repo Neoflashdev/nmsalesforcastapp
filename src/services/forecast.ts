@@ -3,6 +3,8 @@
 
 export const BASELINE_WINDOW_DAYS = 84; // 12 weeks
 export const MIN_AVAILABLE_DAYS = 14;
+// Excluding stock-out days may raise the rate by at most this factor over the all-days average
+export const MAX_STOCKOUT_UPLIFT = 1.25;
 export const RECENT_MONTHS = 3;
 export const MIN_COMPARED_MONTHS = 2;
 export const MODEL_STALE_DAYS = 40;
@@ -97,6 +99,7 @@ function dailyRate(h: History, pid: string, asOfDay: number) {
   const sold = h.sold.get(pid);
   let days = availableDays(h.received.get(pid), sold, start, asOfDay);
   if (days < MIN_AVAILABLE_DAYS) days = asOfDay - start;
+  days = Math.max(days, (asOfDay - start) / MAX_STOCKOUT_UPLIFT);
   const net = Math.max(0, sumRange(sold, start, asOfDay) - sumRange(h.returned.get(pid), start, asOfDay));
   return net / days;
 }

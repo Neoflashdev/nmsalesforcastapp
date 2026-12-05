@@ -120,3 +120,12 @@ Files Modified:
 Important Notes: Not yet tested on a phone. User must push, merge to main, enable the workflow and run it. Security issue (service_role key in a public repo) is deferred by the user.
 
 Phase 1 measurement (2026-12-05, months 2026-07..10, read-only): AI WAPE 75%, 12-week baseline 121% (99% if stock-out days are counted). The stock-out exclusion makes the baseline over-forecast; revisit in Phase 2.
+
+---
+
+Date: 2026-12-05
+Task: Cap stock-out uplift in the baseline
+Summary: Added MAX_STOCKOUT_UPLIFT = 1.25. Measured baseline WAPE 107.1% (AI 75.2%), total forecast/actual 1.46.
+Files Modified:
+- src/services/forecast.ts, scratch/forecast_eval.py, tests/, memory/DECISIONS.md
+Important Notes: Remaining over-forecast is not mainly from stock-outs.
