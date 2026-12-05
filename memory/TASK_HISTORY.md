@@ -162,3 +162,12 @@ Files Created:
 Files Modified:
 - src/hooks/useDashboardData.tsx, src/components/KpiCard.tsx, Screen.tsx, app/(tabs)/_layout.tsx, package.json
 Important Notes: tsc, npm test and Android bundle export pass. Saving not tested (production table not created yet); not tested on a phone.
+
+---
+
+Date: 2026-12-05
+Task: Phase 5 - data loading and code health
+Summary: Package rename; phone only in Credit Management; SQL functions with fallback (fallback now ordered by id: verified the same 3372 / 22525 / 2488 rows as before); split of useDashboardData (1951 -> 572 lines), credit-management (2664 -> 750), cash-management (4773 -> 1114). Moved code checked line by line by script.
+Files Created:
+- supabase/sql/003_app_data_functions.sql, src/services/{dataLoader,compact,dashboardHelpers,customerMetrics,routeForecasts,ledger}.ts, src/hooks/{dashboardTypes,storageFiles,useOrderCart,useCashStore,useCreditStore,useCustomerPhones}.ts, src/components/credit/*, src/components/cash/*, tests/{compact,ledger}.test.js
+Important Notes: tsc, npm test and Android bundle export pass. Cash and credit screens not tested on a phone.

@@ -5,6 +5,7 @@ This document captures the current status of implementation, ongoing tasks, futu
 ---
 
 Completed:
+* **Phase 5 upgrade (branch upgrade/phase-5):** package renamed nm-sales-forecast; phones loaded only in Credit Management; large tables via read-only SQL functions (supabase/sql/003, fallback: paged download ordered by id); useDashboardData, credit-management and cash-management split into src/hooks, src/services, src/components/credit and src/components/cash. Waiting for phone testing.
 * **Phase 4 upgrade (branch upgrade/phase-3):** Net Worth screen, monthly snapshots, trend, KPI. User must run supabase/sql/002_net_worth_snapshots.sql. Waiting for phone testing before Phase 5.
 * **Phase 3 upgrade (branch upgrade/phase-3):** Purchase Planner (Reorder tab), Slow Stock Clearance, Shop Recovery and Small Bills screens (header menu), Weekly KPI card. Waiting for phone testing before Phase 4.
 * **Phase 2 upgrade:** new calculation rules (merged to main).
@@ -28,7 +29,7 @@ In Progress:
 * **Memory Setup:** Initializing the long-term Project Memory System directories and populating markdown documents.
 
 Next Tasks:
-* **Upgrade Phase 5:** data loading and code health.
+* **Upgrade:** all 5 phases done; test on phone, run SQL 002 and 003, merge branches.
 * **EAS Native Builds:** Compile production builds for Android and iOS using Expo Application Services (EAS Build) configured in `eas.json`.
 * **Automate Revisit Reminders:** Design local notifications to alert sales representatives about customers flagged in `customerRevisitAlerts`.
 

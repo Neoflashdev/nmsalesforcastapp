@@ -85,3 +85,10 @@ Date: 2026-12-05
 Decision: Net worth = Pelmadulla stock at cost + unpaid credit + unconfirmed cheques + cash, both banks, A/C account + other assets - (supplier credit/cheques + lorry + bank loan + other liabilities). "Profit management" is not counted. Auto values can be overwritten before saving. One snapshot per month, insert only. Old capital_calculator rows are only read, for the trend chart.
 Reason: Plan approved by the user.
 Impact: New table net_worth_snapshots (supabase/sql/002), RLS not enabled; route /net-worth.
+
+---
+
+Date: 2026-12-05
+Decision: Phase 5 data loading uses read-only SQL functions returning the same raw columns in a compact {columns, rows} JSON (not aggregated views), because ABC, FSN, minimum pack, shop recovery and small bills need bill lines. Phones are fetched only by Credit Management. Large-file split moves code unchanged and passes values as props; app.json name was left as is (only package.json renamed).
+Reason: Approved by the user.
+Impact: supabase/sql/003_app_data_functions.sql; src/services/dataLoader.ts, compact.ts.
