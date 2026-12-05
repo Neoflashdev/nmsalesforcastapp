@@ -1,76 +1,305 @@
-import { Tabs } from 'expo-router';
-import { LayoutDashboard, ShoppingCart, Map, BarChart3, Receipt } from 'lucide-react-native';
+import React, { useState } from 'react';
+import { Tabs, useRouter } from 'expo-router';
+import { View, Text, TouchableOpacity, StyleSheet, Dimensions, Pressable } from 'react-native';
+import { LayoutDashboard, ShoppingCart, Map, BarChart3, Receipt, Menu, CreditCard, Banknote, X, ChevronRight } from 'lucide-react-native';
+import { MotiView } from 'moti';
 import { theme } from '../../src/theme';
 
-export default function TabLayout() {
+interface SidebarDrawerProps {
+  onClose: () => void;
+}
+
+function SidebarDrawer({ onClose }: SidebarDrawerProps) {
+  const router = useRouter();
+  const screenWidth = Dimensions.get('window').width;
+  const drawerWidth = screenWidth * 0.78; // 78% of screen width
+
+  const menuItems = [
+    {
+      title: 'Dashboard',
+      icon: LayoutDashboard,
+      route: '/(tabs)',
+      description: 'Sales and AI prediction forecast'
+    },
+    {
+      title: 'Credit Management',
+      icon: CreditCard,
+      route: '/credit-management',
+      description: 'Manage credits and cheques'
+    },
+    {
+      title: 'Cash Management',
+      icon: Banknote,
+      route: '/cash-management',
+      description: 'Track income, expenses, and purchases'
+    }
+  ];
+
+  const handleNavigate = (route: string) => {
+    onClose();
+    setTimeout(() => {
+      if (route === '/(tabs)') {
+        router.replace('/(tabs)');
+      } else {
+        router.push(route as any);
+      }
+    }, 150);
+  };
+
   return (
-    <Tabs
-      screenOptions={{
-        headerShown: true,
-        headerStyle: { backgroundColor: theme.colors.card },
-        headerTitleStyle: { fontFamily: 'Inter_600SemiBold' },
-        headerShadowVisible: false,
-        tabBarStyle: {
-          backgroundColor: theme.colors.card,
-          borderTopColor: theme.colors.border,
-          height: 60,
-          paddingBottom: 8,
-          paddingTop: 8,
-        },
-        tabBarActiveTintColor: theme.colors.blue,
-        tabBarInactiveTintColor: theme.colors.textSecondary,
-        tabBarLabelStyle: {
-          fontFamily: 'Inter_500Medium',
-          fontSize: 11,
-          marginTop: 4,
-        },
-      }}
-    >
-      <Tabs.Screen
-        name="index"
-        options={{
-          title: 'Dashboard',
-          tabBarIcon: ({ color, size }) => (
-            <LayoutDashboard color={color} size={size} />
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="reorder"
-        options={{
-          title: 'Reorder',
-          tabBarIcon: ({ color, size }) => (
-            <ShoppingCart color={color} size={size} />
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="ordervalue"
-        options={{
-          title: 'Order Value',
-          tabBarIcon: ({ color, size }) => (
-            <Receipt color={color} size={size} />
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="routes"
-        options={{
-          title: 'Routes',
-          tabBarIcon: ({ color, size }) => (
-            <Map color={color} size={size} />
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="reports"
-        options={{
-          title: 'Reports',
-          tabBarIcon: ({ color, size }) => (
-            <BarChart3 color={color} size={size} />
-          ),
-        }}
-      />
-    </Tabs>
+    <View style={StyleSheet.absoluteFill}>
+      {/* Backdrop */}
+      <MotiView
+        from={{ opacity: 0 }}
+        animate={{ opacity: 0.5 }}
+        transition={{ type: 'timing', duration: 200 }}
+        style={[styles.backdrop, { backgroundColor: '#000' }]}
+      >
+        <Pressable style={{ flex: 1 }} onPress={onClose} />
+      </MotiView>
+
+      {/* Sidebar Panel */}
+      <MotiView
+        from={{ translateX: -drawerWidth }}
+        animate={{ translateX: 0 }}
+        transition={{ type: 'timing', duration: 250 }}
+        style={[styles.drawerContainer, { width: drawerWidth }]}
+      >
+        {/* Header */}
+        <View style={styles.drawerHeader}>
+          <View>
+            <Text style={styles.brandTitle}>NM Distributors</Text>
+            <Text style={styles.brandSubtitle}>Sales & Ledger Hub</Text>
+          </View>
+          <TouchableOpacity style={styles.closeButton} onPress={onClose}>
+            <X color={theme.colors.textSecondary} size={20} />
+          </TouchableOpacity>
+        </View>
+
+        {/* Menu Items */}
+        <View style={styles.menuContainer}>
+          {menuItems.map((item, idx) => {
+            const Icon = item.icon;
+            return (
+              <TouchableOpacity
+                key={idx}
+                style={styles.menuItem}
+                onPress={() => handleNavigate(item.route)}
+                activeOpacity={0.7}
+              >
+                <View style={styles.menuItemIconBg}>
+                  <Icon color={theme.colors.blue} size={22} />
+                </View>
+                <View style={styles.menuItemTextContainer}>
+                  <Text style={styles.menuItemTitle}>{item.title}</Text>
+                  <Text style={styles.menuItemDesc}>{item.description}</Text>
+                </View>
+                <ChevronRight color={theme.colors.border} size={18} />
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+
+        {/* Footer */}
+        <View style={styles.drawerFooter}>
+          <Text style={styles.footerText}>v1.2.0 (Stable)</Text>
+          <Text style={styles.footerSubText}>Connected to Supabase Production</Text>
+        </View>
+      </MotiView>
+    </View>
   );
 }
+
+export default function TabLayout() {
+  const router = useRouter();
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+
+  return (
+    <View style={{ flex: 1 }}>
+      <Tabs
+        screenOptions={{
+          headerShown: true,
+          headerStyle: { backgroundColor: theme.colors.card },
+          headerTitleStyle: { fontFamily: 'Inter_600SemiBold' },
+          headerShadowVisible: false,
+          headerLeft: () => (
+            <TouchableOpacity
+              style={{ marginLeft: 16 }}
+              onPress={() => setIsSidebarOpen(true)}
+              activeOpacity={0.7}
+            >
+              <Menu color={theme.colors.text} size={24} />
+            </TouchableOpacity>
+          ),
+          tabBarStyle: {
+            backgroundColor: theme.colors.card,
+            borderTopColor: theme.colors.border,
+            height: 60,
+            paddingBottom: 8,
+            paddingTop: 8,
+          },
+          tabBarActiveTintColor: theme.colors.blue,
+          tabBarInactiveTintColor: theme.colors.textSecondary,
+          tabBarLabelStyle: {
+            fontFamily: 'Inter_500Medium',
+            fontSize: 11,
+            marginTop: 4,
+          },
+        }}
+      >
+        <Tabs.Screen
+          name="index"
+          options={{
+            title: 'Dashboard',
+            tabBarIcon: ({ color, size }) => (
+              <LayoutDashboard color={color} size={size} />
+            ),
+          }}
+        />
+        <Tabs.Screen
+          name="reorder"
+          options={{
+            title: 'Reorder',
+            tabBarIcon: ({ color, size }) => (
+              <ShoppingCart color={color} size={size} />
+            ),
+          }}
+        />
+        <Tabs.Screen
+          name="ordervalue"
+          options={{
+            title: 'Order Value',
+            tabBarIcon: ({ color, size }) => (
+              <Receipt color={color} size={size} />
+            ),
+          }}
+        />
+        <Tabs.Screen
+          name="routes"
+          options={{
+            title: 'Routes',
+            tabBarIcon: ({ color, size }) => (
+              <Map color={color} size={size} />
+            ),
+          }}
+        />
+        <Tabs.Screen
+          name="reports"
+          options={{
+            title: 'Reports',
+            tabBarIcon: ({ color, size }) => (
+              <BarChart3 color={color} size={size} />
+            ),
+          }}
+        />
+      </Tabs>
+
+      {isSidebarOpen && (
+        <SidebarDrawer onClose={() => setIsSidebarOpen(false)} />
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  backdrop: {
+    ...StyleSheet.absoluteFillObject,
+    zIndex: 999,
+  },
+  drawerContainer: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    bottom: 0,
+    backgroundColor: theme.colors.card,
+    shadowColor: '#000',
+    shadowOffset: { width: 4, height: 0 },
+    shadowOpacity: 0.15,
+    shadowRadius: 16,
+    elevation: 16,
+    paddingTop: 50,
+    paddingBottom: 24,
+    display: 'flex',
+    flexDirection: 'column',
+    zIndex: 1000,
+  },
+  drawerHeader: {
+    paddingHorizontal: 24,
+    paddingBottom: 24,
+    borderBottomWidth: 1,
+    borderBottomColor: theme.colors.border,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  brandTitle: {
+    fontFamily: 'Inter_700Bold',
+    fontSize: 20,
+    color: theme.colors.text,
+  },
+  brandSubtitle: {
+    fontFamily: 'Inter_500Medium',
+    fontSize: 12,
+    color: theme.colors.textSecondary,
+    marginTop: 2,
+  },
+  closeButton: {
+    padding: 8,
+    borderRadius: theme.radius.full,
+    backgroundColor: theme.colors.background,
+  },
+  menuContainer: {
+    flex: 1,
+    paddingTop: 24,
+    paddingHorizontal: 16,
+  },
+  menuItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 14,
+    paddingHorizontal: 12,
+    borderRadius: theme.radius.md,
+    marginBottom: 8,
+    backgroundColor: theme.colors.card,
+  },
+  menuItemIconBg: {
+    width: 42,
+    height: 42,
+    borderRadius: theme.radius.md,
+    backgroundColor: theme.colors.blueBg,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 14,
+  },
+  menuItemTextContainer: {
+    flex: 1,
+  },
+  menuItemTitle: {
+    fontFamily: 'Inter_600SemiBold',
+    fontSize: 15,
+    color: theme.colors.text,
+  },
+  menuItemDesc: {
+    fontFamily: 'Inter_400Regular',
+    fontSize: 11,
+    color: theme.colors.textSecondary,
+    marginTop: 2,
+  },
+  drawerFooter: {
+    paddingHorizontal: 24,
+    paddingTop: 16,
+    borderTopWidth: 1,
+    borderTopColor: theme.colors.border,
+  },
+  footerText: {
+    fontFamily: 'Inter_500Medium',
+    fontSize: 12,
+    color: theme.colors.text,
+  },
+  footerSubText: {
+    fontFamily: 'Inter_400Regular',
+    fontSize: 10,
+    color: theme.colors.textSecondary,
+    marginTop: 4,
+  },
+});

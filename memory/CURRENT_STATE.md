@@ -1,0 +1,33 @@
+# Current State
+
+This document captures the current status of implementation, ongoing tasks, future features, and known issues.
+
+---
+
+Completed:
+* **Credit & Cheque Management:** Created a custom Credit Management screen accessible via a header hamburger icon. It calculates and displays summaries of credit/cheque customers and values. Supports recording partial payments, clearing credit bills, setting cheque dates, and confirming cheque clearance, backed by a new persistent Supabase tracking table (`credit_cheque_tracking`). Includes zero-latency rendering on first mount by bundling tracking records in initial loaded data, and a robust offline sync queue using `expo-file-system` to queue transactions during network failures, auto-syncing on reconnect.
+* **Core Mobile Navigation:** Designed a 5-tab cross-platform layout using Expo Router:
+  * **Dashboard:** Real-time KPI summaries, sector selection, and lists of top profitable items and customers.
+  * **Order Value:** Live purchase cart supporting custom overrides for batch cost, reorder quantities, and live total calculation.
+  * **Reorder suggestions:** Tabular display comparing heuristic suggestions against AI-forecasted recommendations.
+  * **Reports:** Graphing module utilizing `react-native-gifted-charts` for a rolling 12-month breakdown of gross sales, returns, and net totals, plus ABC inventory selectors.
+  * **Routes:** Route expected demand forecasts, sector-level filters, expected revenue, and bills-per-visit statistics.
+* **Calculations Engine:** Built the calculations script in TypeScript ([calculations.ts](file:///e:/nmsalesforcastapp/src/services/calculations.ts)) and Node.js backend to perform identical calculations of 45 metrics (profitability, safety stock, priority scoring, Smart score, etc.).
+* **XGBoost Inference Runtime:** Implemented custom decision tree parser in TypeScript ([xgboostPredictor.ts](file:///e:/nmsalesforcastapp/src/services/xgboostPredictor.ts)) allowing the mobile app to execute the model locally without python dependencies.
+* **Database & Auth Integration:** Configured the Supabase JS client wrapper using service-role authorization keys for high-performance read-only pagination fetching.
+* **Training Pipeline:** Created a Python script ([train_xgboost.py](file:///e:/nmsalesforcastapp/scratch/train_xgboost.py)) performing rolling target encoding, feature engineering, XGBoost training, storage bucket upload, and tracking metrics.
+* **Parity Testing Framework:** Added testing scripts (`generate_test_samples.py` and `test_predictor.js` in `scratch/`) verifying matching prediction scores between Python and TypeScript.
+* **Web Prototype Dashboard:** Built Express server proxy (`server.js`) and prototype client frontend (`index.html`) demonstrating performance improvements from server-side calculations.
+
+In Progress:
+* **Model Validation:** Comparing XGBoost model forecasts against live sales trends to tune training hyper-parameters (learning rate, tree depth).
+* **Memory Setup:** Initializing the long-term Project Memory System directories and populating markdown documents.
+
+Next Tasks:
+* **Automate Monthly Training:** Configure a recurring GitHub Action workflow or server-side cron job executing `train_xgboost.py` on the 1st of every month.
+* **EAS Native Builds:** Compile production builds for Android and iOS using Expo Application Services (EAS Build) configured in `eas.json`.
+* **Automate Revisit Reminders:** Design local notifications to alert sales representatives about customers flagged in `customerRevisitAlerts`.
+
+Known Issues:
+* **Stale Local Fallbacks:** If the mobile device runs offline, the app falls back to local files ([model.json](file:///e:/nmsalesforcastapp/src/services/model.json) and [model_metadata.json](file:///e:/nmsalesforcastapp/src/services/model_metadata.json)), which may drift from the live database models if the codebase is not compiled regularly.
+* **Training Key Dependency:** The training script ([train_xgboost.py](file:///e:/nmsalesforcastapp/scratch/train_xgboost.py)) requires `SUPABASE_SERVICE_ROLE_KEY` to be loaded in the running environment, otherwise it throws a value error on initialization.
