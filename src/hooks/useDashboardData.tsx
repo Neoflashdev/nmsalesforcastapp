@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { fetchAll, supabase } from '../services/supabase';
-import { computeAll } from '../services/calculations';
+import { computeAll, applyOrderPlan } from '../services/calculations';
 import { loadModelDynamically, getModelInfo } from '../services/xgboostPredictor';
 import { buildHistory, evaluateForecasts, baselineMonthQty, AccuracySummary } from '../services/forecast';
 import * as FileSystem from 'expo-file-system/legacy';
@@ -637,12 +637,15 @@ export function DashboardDataProvider({ children }: { children: React.ReactNode 
           : baselineMonthQty(history, c.productId, todayStr.substring(0, 7), todayStr);
         c.forecastMethod = method;
         c.forecastQty = Math.round(method === 'AI' ? aiQty : baselineQty);
-        c.forecastOrderQty = Math.max(0, c.forecastQty + c.safetyStock - c.currentStock);
+        // Order with the AI demand only where it beat the 12-week average
+        const monthDays = new Date(Number(todayStr.substring(0, 4)), Number(todayStr.substring(5, 7)), 0).getDate();
+        applyOrderPlan(c, method === 'AI' ? (aiQty / monthDays) * 7 : c.rawDailyDemand * 7);
         c.aiWape = acc?.aiWape ?? null;
         c.baselineWape = acc?.baselineWape ?? null;
       }
+
       const totalRevenue = calculations.reduce((s, c) => s + c.revenue, 0);
-      const urgentCount = calculations.filter((c: any) => c.status === 'urgent' || c.currentStock === 0).length;
+      const urgentCount = calculations.filter((c: any) => c.status === 'urgent').length;
       const lowStockCount = calculations.filter((c: any) => c.currentStock > 0 && c.currentStock <= c.lowStockQty).length;
       const deadCount = calculations.filter((c: any) => c.status === 'dead').length;
       const growingCount = calculations.filter((c: any) => c.growthRate > 10 && c.totalQty > 0).length;

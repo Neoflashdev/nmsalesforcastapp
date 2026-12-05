@@ -26,7 +26,7 @@ export interface AccuracySummary {
 }
 
 const DAY_MS = 86400000;
-const toDay = (iso: string) => Math.floor(Date.parse(iso.substring(0, 10) + 'T00:00:00Z') / DAY_MS);
+export const toDay = (iso: string) => Math.floor(Date.parse(iso.substring(0, 10) + 'T00:00:00Z') / DAY_MS);
 const monthStartDay = (month: string) => toDay(`${month}-01`);
 const nextMonthStartDay = (month: string) => {
   const [y, m] = month.split('-').map(Number);
@@ -92,9 +92,8 @@ function availableDays(received: Map<number, number> | undefined, sold: Map<numb
   return count;
 }
 
-/** Net units per day over the 12 weeks before `asOfDay`, ignoring stock-out days. */
-function dailyRate(h: History, pid: string, asOfDay: number) {
-  const start = Math.max(asOfDay - BASELINE_WINDOW_DAYS, h.firstDay);
+/** Net units per day from `start` up to `asOfDay`, ignoring stock-out days. */
+function rateBetween(h: History, pid: string, start: number, asOfDay: number) {
   if (!(start < asOfDay)) return 0;
   const sold = h.sold.get(pid);
   let days = availableDays(h.received.get(pid), sold, start, asOfDay);
@@ -102,6 +101,30 @@ function dailyRate(h: History, pid: string, asOfDay: number) {
   days = Math.max(days, (asOfDay - start) / MAX_STOCKOUT_UPLIFT);
   const net = Math.max(0, sumRange(sold, start, asOfDay) - sumRange(h.returned.get(pid), start, asOfDay));
   return net / days;
+}
+
+/** Net units per day over the 12 weeks before `asOfDay`, ignoring stock-out days. */
+function dailyRate(h: History, pid: string, asOfDay: number) {
+  return rateBetween(h, pid, Math.max(asOfDay - BASELINE_WINDOW_DAYS, h.firstDay), asOfDay);
+}
+
+/** Day the product first appeared (first receipt or sale), or Infinity. */
+export function firstProductDay(h: History, pid: string) {
+  let first = Infinity;
+  h.received.get(pid)?.forEach((_, d) => { first = Math.min(first, d); });
+  h.sold.get(pid)?.forEach((_, d) => { first = Math.min(first, d); });
+  return first;
+}
+
+/**
+ * Current daily demand. Same as the baseline, except that a new item is measured
+ * from its first appearance (at least MIN_AVAILABLE_DAYS), not over all 12 weeks.
+ */
+export function recentDailyDemand(h: History, pid: string, asOfDay: number) {
+  const first = firstProductDay(h, pid);
+  if (!Number.isFinite(first)) return 0;
+  const start = Math.max(asOfDay - BASELINE_WINDOW_DAYS, h.firstDay, Math.min(first, asOfDay - MIN_AVAILABLE_DAYS));
+  return rateBetween(h, pid, start, asOfDay);
 }
 
 export function baselineMonthQty(h: History, pid: string, month: string, asOf: string) {

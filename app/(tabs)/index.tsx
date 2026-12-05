@@ -313,7 +313,7 @@ export default function DashboardScreen() {
               <Text style={[styles.tableTd, { flex: 2, fontFamily: 'Inter_500Medium' }]} numberOfLines={1}>{item.productName}</Text>
               <Text style={[styles.tableTd, { flex: 1, textAlign: 'center' }]}>{item.currentStock}</Text>
               <Text style={[styles.tableTd, { flex: 1.5, textAlign: 'right', fontFamily: 'Inter_600SemiBold' }]}>
-                {item.orderQty} <Text style={{ fontSize: 10, color: theme.colors.blue }}>AI:{item.aiOrderQty}</Text>
+                {item.orderQty} <Text style={{ fontSize: 10, color: theme.colors.blue }}>{item.forecastMethod === 'AI' ? 'AI' : 'Avg'}</Text>
               </Text>
             </View>
           ))}

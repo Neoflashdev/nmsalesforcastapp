@@ -220,3 +220,5 @@ The calculations in [calculations.ts](file:///e:/nmsalesforcastapp/src/services/
 * **Smart NM Score:**
   $$\text{Smart Score} = 30 \cdot \min\left(\frac{R_{\text{avg}}}{2 \cdot A_{\text{monthly}}}, 1\right) + 25 \cdot \min\left(\frac{L_{30}}{2 \cdot 30 \cdot A_{\text{daily}}}, 1\right) + 15 \cdot \min\left(\frac{V_3}{2 \cdot R_{\text{avg}}}, 1\right) + 10 \cdot \min\left(\frac{C_{\text{cust}}}{50}, 1\right) + 10 \cdot \min\left(\frac{\text{Growth}}{50}, 1\right) + 10 \cdot \min\left(\frac{\text{Seasonal Index}}{2}, 1\right)$$
   *Where $V_3$ is the last 3 route visits average, and $C_{\text{cust}}$ is customer coverage.*
+
+> Note (2026-12-05): demand, ABC, order and status rules were replaced in Phase 2. See src/services/inventory.ts and DECISIONS.md.

@@ -1,4 +1,6 @@
 import { predictXGBoostDemand } from './xgboostPredictor';
+import { buildHistory, recentDailyDemand, firstProductDay, toDay } from './forecast';
+import { abcByProfit, movementClass, planStock, seasonCheck, medianQty, gmroi } from './inventory';
 
 export function computeAll(salesHeaders: any[], salesDetails: any[], products: any[], stocks: any[], customers: any[], routes: any[], returnDetails: any[] = []) {
   const today = new Date();
@@ -112,6 +114,11 @@ export function computeAll(salesHeaders: any[], salesDetails: any[], products: a
     return { qty, value };
   }
 
+  // Daily sales / receipts / returns for demand, FSN and season checks
+  const history = buildHistory(salesHeaders, salesDetails, returnDetails, stocks);
+  const todayDay = toDay(`${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`);
+  const historyDays = Math.min(365, totalDays);
+
   const allProductIds = new Set([...salesDetails.map(sd => sd.product_id)]);
   for (const p of products) allProductIds.add(p.id);
 
@@ -132,7 +139,8 @@ export function computeAll(salesHeaders: any[], salesDetails: any[], products: a
     const totalQty = Math.max(0, details.reduce((s: number, d: any) => s + (d.quantity || 0), 0) - retTotalQty);
 
     const overallAvgMonthly = totalQty / totalMonths;
-    const dailyAvg = totalQty / totalDays;
+    // Recent demand (12 weeks, stock-out days excluded)
+    const dailyAvg = recentDailyDemand(history, pid, todayDay);
 
     const monthlyMap = new Map();
     for (const m of allMonths) {
@@ -190,10 +198,6 @@ export function computeAll(salesHeaders: any[], salesDetails: any[], products: a
       ? allVisits.slice(0, 3).reduce((s, v) => s + v.qty, 0) / 3
       : allVisits.length > 0 ? allVisits.reduce((s, v) => s + v.qty, 0) / allVisits.length : 0;
 
-    const last5RouteAvg = allVisits.length >= 5
-      ? allVisits.slice(0, 5).reduce((s, v) => s + v.qty, 0) / 5
-      : allVisits.length > 0 ? allVisits.reduce((s, v) => s + v.qty, 0) / allVisits.length : 0;
-
     let growthRate = 0;
     if (monthlyEntries.length >= 2) {
       const last2 = monthlyEntries.slice(-2);
@@ -238,50 +242,6 @@ export function computeAll(salesHeaders: any[], salesDetails: any[], products: a
       }
     }
 
-    let growth3m = 0;
-    if (monthlyEntries.length >= 6) {
-      const last6 = monthlyEntries.slice(-6);
-      const currKey = last6[5][0];
-      const tYear = today.getFullYear();
-      const tMonth = String(today.getMonth() + 1).padStart(2, '0');
-      const todayKey = `${tYear}-${tMonth}`;
-
-      if (currKey === todayKey) {
-        // Current month is in progress. Use daily averages for recent vs prior 3 months.
-        const currentDay = today.getDate();
-        
-        // Days in recent 3 months (e.g., June, May, April)
-        const prevMonth1Obj = new Date(today.getFullYear(), today.getMonth() - 1, 1);
-        const prevMonth2Obj = new Date(today.getFullYear(), today.getMonth() - 2, 1);
-        
-        const daysInPrevMonth1 = new Date(prevMonth1Obj.getFullYear(), prevMonth1Obj.getMonth() + 1, 0).getDate();
-        const daysInPrevMonth2 = new Date(prevMonth2Obj.getFullYear(), prevMonth2Obj.getMonth() + 1, 0).getDate();
-        
-        const recentDays = currentDay + daysInPrevMonth1 + daysInPrevMonth2;
-        const recentQtySum = last6.slice(3).reduce((sum, e) => sum + (e[1] as number), 0);
-        const recentDailyAvg = recentQtySum / recentDays;
-
-        // Days in prior 3 months (e.g., March, Feb, Jan)
-        const pm3 = new Date(today.getFullYear(), today.getMonth() - 3, 1);
-        const pm4 = new Date(today.getFullYear(), today.getMonth() - 4, 1);
-        const pm5 = new Date(today.getFullYear(), today.getMonth() - 5, 1);
-        
-        const daysInPM3 = new Date(pm3.getFullYear(), pm3.getMonth() + 1, 0).getDate();
-        const daysInPM4 = new Date(pm4.getFullYear(), pm4.getMonth() + 1, 0).getDate();
-        const daysInPM5 = new Date(pm5.getFullYear(), pm5.getMonth() + 1, 0).getDate();
-        
-        const priorDays = daysInPM3 + daysInPM4 + daysInPM5;
-        const priorQtySum = last6.slice(0, 3).reduce((sum, e) => sum + (e[1] as number), 0);
-        const priorDailyAvg = priorQtySum / priorDays;
-
-        growth3m = priorDailyAvg > 0 ? ((recentDailyAvg - priorDailyAvg) / priorDailyAvg) * 100 : 0;
-      } else {
-        const r3 = last6.slice(3).reduce((s, e) => s + (e[1] as number), 0) / 3;
-        const p3 = last6.slice(0, 3).reduce((s, e) => s + (e[1] as number), 0) / 3;
-        growth3m = p3 > 0 ? ((r3 - p3) / p3) * 100 : 0;
-      }
-    }
-
     const daysSold = new Set(
       details.map((d: any) => {
         const h = headerMap.get(d.sales_header_id);
@@ -300,15 +260,10 @@ export function computeAll(salesHeaders: any[], salesDetails: any[], products: a
     }
     const routeCoverage = uniqueRoutes.size;
 
-    const avgQtyPerCustomer = customerCoverage > 0 ? totalQty / customerCoverage : 0;
-    const uniqueBills = new Set(details.map((d: any) => d.sales_header_id));
-    const avgQtyPerBill = uniqueBills.size > 0 ? totalQty / uniqueBills.size : 0;
-
     const lastSaleDate = allVisits.length > 0 ? allVisits[0].date : null;
     const daysSinceLastSale = lastSaleDate
       ? Math.floor((today.getTime() - lastSaleDate.getTime()) / (1000 * 60 * 60 * 24))
       : 999;
-    const noSaleDays = daysSinceLastSale;
 
     const seasonalIndex = monthlyAvg > 0 && overallAvgMonthly > 0 ? monthlyAvg / overallAvgMonthly : 1;
 
@@ -412,26 +367,7 @@ export function computeAll(salesHeaders: any[], salesDetails: any[], products: a
 
     const LEAD_TIME = 7;
     const leadTimeDemand = dailyAvg * LEAD_TIME;
-    const safetyStock = Math.round(leadTimeDemand * 0.2);
-    const reorderPoint = Math.round(leadTimeDemand + safetyStock);
-    
-    // Heuristic rule-based calculations (restored)
-    const forecastDemand = Math.round(
-      0.4 * last30 +
-      0.25 * routeAvgAll +
-      0.15 * (last3RouteAvg || routeAvgAll) +
-      0.1 * monthlyAvg +
-      0.1 * overallAvgMonthly
-    );
-    const orderQty = Math.max(0, forecastDemand + safetyStock - currentStock);
-
-    // AI predicted calculations
     const aiForecastDemand = Math.round(xgbForecast);
-    const aiOrderQty = Math.max(0, aiForecastDemand + safetyStock - currentStock);
-
-    const stockCoverage = dailyAvg > 0 ? currentStock / dailyAvg : 999;
-
-    const stockoutRisk = currentStock < reorderPoint ? 1 : 0;
 
     let trendScore = 'Stable';
     if (monthlyEntries.length >= 3) {
@@ -456,40 +392,44 @@ export function computeAll(salesHeaders: any[], salesDetails: any[], products: a
     const finalItemCost = itemCost - returnCost;
     const profit = revenue - finalItemCost;
 
-    const profitPerRoute = routeCoverage > 0 ? profit / routeCoverage : 0;
-    const profitPerCustomer = customerCoverage > 0 ? profit / customerCoverage : 0;
-
     const stockValue = stockInfo.batches.reduce((s: number, b: any) => s + (b.quantity_balance || 0) * (b.unit_cost || 0), 0);
     const deadStockValue = daysSinceLastSale > 90 ? stockValue : 0;
 
-    const avgStock = totalQty > 0 ? Math.max(currentStock, 1) : 1;
-    const stockTurnover = totalQty / avgStock;
+    // Profit over the last 12 months, for ABC and GMROI
+    const yearDetails = details.filter((d: any) => {
+      const h = headerMap.get(d.sales_header_id);
+      return h && todayDay - toDay(h.date || h.created_at) < 365;
+    });
+    const yearRevenue = yearDetails.reduce((s: number, d: any) => {
+      const h = headerMap.get(d.sales_header_id);
+      return s + ((d.total_price || 0) / (invoiceGrossMap.get(h.id) || 1)) * (h.grand_total || 0);
+    }, 0);
+    const yearCost = yearDetails.reduce((s: number, d: any) => s + (d.quantity || 0) * (d.unit_cost || batchCost), 0);
+    const yearReturns = returnsInDays(pid, 365);
+    const profit12m = (yearRevenue - yearReturns.value) - (yearCost - yearReturns.qty * batchCost);
 
-    const fastMovingScore = (frequency * 40) + Math.min(growthRate / 5, 20) + Math.min(routeCoverage * 3, 40);
-    const slowMovingScore = (Math.min(daysSinceLastSale / 10, 50)) + ((1 - frequency) * 50);
+    const firstDay = firstProductDay(history, pid);
+    const saleDays: number[] = [];
+    history.sold.get(pid)?.forEach((q, d) => { if (q > 0) saleDays.push(d); });
+    const { movement, activeWeeks } = movementClass(saleDays, todayDay, firstDay);
+    const minPack = medianQty(details.map((d: any) => d.quantity || 0));
+    const season = seasonCheck(history.sold.get(pid), todayDay, history.firstDay, dailyAvg, currentStock, movement);
+    const gmroiValue = gmroi(profit12m, historyDays, stockValue);
 
-    const routeForecast = routeAvgAll * routeCoverage;
-
-    // Heuristic rule-based calculations (restored)
+    // Informational monthly forecasts
     const nextMonthForecast = Math.round(
-      0.4 * Math.max(last30 / 30 * 30, 0) +
+      0.4 * last30 +
       0.3 * routeAvgAll +
       0.2 * monthlyAvg +
       0.1 * (growthRate > 0 ? 1 : -1) * overallAvgMonthly
     );
-    const purchaseRec = Math.max(0, nextMonthForecast + safetyStock - currentStock);
+    const aiNextMonthForecast = aiForecastDemand;
 
-    // AI predicted calculations
-    const aiNextMonthForecast = Math.round(xgbForecast);
-    const aiPurchaseRec = Math.max(0, aiNextMonthForecast + safetyStock - currentStock);
+    // ABC is not known yet; classes, status and order qty are finalised after the loop
+    const stockCoverage = dailyAvg > 0 ? currentStock / dailyAvg : 999;
+    const stockoutRisk = stockCoverage < LEAD_TIME && dailyAvg > 0 ? 1 : 0;
 
-    let healthScore = 100;
-    if (currentStock === 0) healthScore -= 30;
-    if (stockCoverage < 7 && stockCoverage !== 999) healthScore -= 15;
-    if (daysSinceLastSale > 90) healthScore -= 25;
-    else if (daysSinceLastSale > 30) healthScore -= 10;
-    if (stockoutRisk) healthScore -= 20;
-    healthScore = Math.max(0, healthScore);
+    const healthScore = 100;
 
     const priorityScore = Math.round(
       Math.min(growthRate, 30) + (routeCoverage * 5) + (frequency * 30) + (stockoutRisk * 35)
@@ -503,21 +443,6 @@ export function computeAll(salesHeaders: any[], salesDetails: any[], products: a
       10 * Math.min(growthRate / 50, 1) +
       10 * Math.min(seasonalIndex / 2, 1)
     );
-
-    let status = 'healthy';
-    let statusLabel = '🟢 Healthy';
-    if (orderQty > 50) { status = 'urgent'; statusLabel = '🔴 Urgent'; }
-    else if (orderQty > 20) { status = 'soon'; statusLabel = '🟡 Soon'; }
-    else if (orderQty > 0) { status = 'soon'; statusLabel = '🟡 Soon'; }
-    if (daysSinceLastSale > 90 && currentStock > 0) { status = 'dead'; statusLabel = '🐢 Dead Stock'; }
-
-    // AI status calculations
-    let aiStatus = 'healthy';
-    let aiStatusLabel = '🟢 Healthy';
-    if (aiOrderQty > 50) { aiStatus = 'urgent'; aiStatusLabel = '🔴 Urgent'; }
-    else if (aiOrderQty > 20) { aiStatus = 'soon'; aiStatusLabel = '🟡 Soon'; }
-    else if (aiOrderQty > 0) { aiStatus = 'soon'; aiStatusLabel = '🟡 Soon'; }
-    if (daysSinceLastSale > 90 && currentStock > 0) { aiStatus = 'dead'; aiStatusLabel = '🐢 Dead Stock'; }
 
     // Confidence Level (based on sales consistency)
     let confidenceLevel: 'High' | 'Medium' | 'Low' = 'Low';
@@ -563,58 +488,49 @@ export function computeAll(salesHeaders: any[], salesDetails: any[], products: a
       lowStockQty: prod ? prod.low_stock_qty : 0,
       currentStock,
       totalQty,
-      overallAvgMonthly: Math.round(overallAvgMonthly),
       dailyAvg: Math.round(dailyAvg * 100) / 100,
-      monthlyValues,
       monthlyHistory: monthlyEntries.map(([month, qty]) => ({ month, qty })),
       monthlyAvg: Math.round(monthlyAvg),
       routeAvgAll: Math.round(routeAvgAll),
       routeData,
       last7, last30, last90,
       last3RouteAvg: Math.round(last3RouteAvg),
-      last5RouteAvg: Math.round(last5RouteAvg),
       growthRate: Math.round(growthRate * 10) / 10,
-      growth3m: Math.round(growth3m * 10) / 10,
       frequency: Math.round(frequency * 1000) / 10,
       customerCoverage,
       routeCoverage,
-      avgQtyPerCustomer: Math.round(avgQtyPerCustomer * 10) / 10,
-      avgQtyPerBill: Math.round(avgQtyPerBill * 10) / 10,
       daysSinceLastSale,
-      noSaleDays,
       leadTimeDemand: Math.round(leadTimeDemand),
-      safetyStock,
-      reorderPoint,
-      orderQty,
+      safetyStock: 0,
+      reorderPoint: 0,
+      orderQty: 0,
       stockCoverage: stockCoverage === 999 ? 999 : Math.round(stockCoverage * 10) / 10,
       stockoutRisk,
       trendScore,
       seasonalIndex: Math.round(seasonalIndex * 100) / 100,
       revenue: parseFloat(revenue.toFixed(2)),
       profit: parseFloat(profit.toFixed(2)),
-      profitPerRoute: parseFloat(profitPerRoute.toFixed(2)),
-      profitPerCustomer: parseFloat(profitPerCustomer.toFixed(2)),
       profitPercentage: revenue > 0 ? parseFloat(((profit / revenue) * 100).toFixed(2)) : 0,
       stockValue: parseFloat(stockValue.toFixed(2)),
       deadStockValue: parseFloat(deadStockValue.toFixed(2)),
-      stockTurnover: Math.round(stockTurnover * 10) / 10,
-      fastMovingScore: Math.round(fastMovingScore),
-      slowMovingScore: Math.round(slowMovingScore),
+      gmroi: gmroiValue === null ? null : Math.round(gmroiValue * 100) / 100,
+      profit12m: parseFloat(profit12m.toFixed(2)),
+      movement,
+      activeWeeks,
+      itemClass: '',
+      minPack,
+      weeklyDemand: dailyAvg * 7,
+      rawDailyDemand: dailyAvg,
+      ...season,
       abcClass: 'C',
-      routeForecast: Math.round(routeForecast),
       nextMonthForecast,
-      purchaseRec,
       aiForecastDemand,
-      aiOrderQty,
       aiNextMonthForecast,
-      aiPurchaseRec,
-      aiStatus,
-      aiStatusLabel,
       healthScore,
       priorityScore,
       smartScore: Math.round(smartScore),
-      status,
-      statusLabel,
+      status: 'healthy' as string,
+      statusLabel: '',
       confidenceLevel,
       stockoutDate,
       lostSalesEstimate,
@@ -622,14 +538,11 @@ export function computeAll(salesHeaders: any[], salesDetails: any[], products: a
   }
 
   results.sort((a, b) => b.revenue - a.revenue);
-  const totalRevenue = results.reduce((s, c) => s + c.revenue, 0);
-  let cumRev = 0;
+  const abc = abcByProfit(results.map(c => ({ id: c.productId as string, profit: c.profit12m })));
   for (const c of results) {
-    cumRev += c.revenue;
-    const pct = totalRevenue > 0 ? cumRev / totalRevenue : 0;
-    if (pct <= 0.7) c.abcClass = 'A';
-    else if (pct <= 0.9) c.abcClass = 'B';
-    else c.abcClass = 'C';
+    c.abcClass = abc.get(c.productId as string) || 'C';
+    c.itemClass = `${c.abcClass}-${c.movement}`;
+    applyOrderPlan(c, c.rawDailyDemand * 7);
   }
 
   const monthlyGross = new Map();
@@ -669,4 +582,32 @@ export function computeAll(salesHeaders: any[], salesDetails: any[], products: a
     });
 
   return { calculations: results, salesTrend, monthlyBreakdown };
+}
+
+/** (Re)applies status, safety stock and order quantity for the given weekly demand. */
+export function applyOrderPlan(c: any, weeklyDemand: number) {
+  const plan = planStock({
+    currentStock: c.currentStock,
+    weeklyDemand,
+    dailyDemand: c.rawDailyDemand,
+    abcClass: c.abcClass,
+    movement: c.movement,
+    daysSinceLastSale: c.daysSinceLastSale,
+    minPack: c.minPack,
+  });
+  c.weeklyDemand = weeklyDemand;
+  c.orderQty = plan.orderQty;
+  c.status = plan.status;
+  c.statusLabel = plan.statusLabel;
+  c.safetyStock = plan.safetyStock;
+  c.reorderPoint = plan.reorderPoint;
+  c.stockoutRisk = plan.belowTrigger ? 1 : 0;
+
+  let health = 100;
+  if (c.currentStock === 0) health -= 30;
+  if (plan.daysOfCover < 7) health -= 15;
+  if (c.daysSinceLastSale > 90) health -= 25;
+  else if (c.daysSinceLastSale > 30) health -= 10;
+  if (plan.belowTrigger) health -= 20;
+  c.healthScore = Math.max(0, health);
 }

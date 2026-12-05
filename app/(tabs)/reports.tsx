@@ -31,7 +31,7 @@ export default function ReportsScreen() {
   const dead = all.filter((c: any) => c.status === 'dead' || c.daysSinceLastSale > 90).sort((a: any, b: any) => b.stockValue - a.stockValue).slice(0, 5);
   const fast = all.filter((c: any) => c.growthRate > 5 && c.totalQty > 0).sort((a: any, b: any) => b.growthRate - a.growthRate).slice(0, 7);
   const smart = [...all].sort((a: any, b: any) => b.smartScore - a.smartScore).slice(0, 7);
-  const turnover = [...all].sort((a: any, b: any) => b.stockTurnover - a.stockTurnover).slice(0, 7);
+  const turnover = all.filter((c: any) => c.gmroi !== null).sort((a: any, b: any) => b.gmroi - a.gmroi).slice(0, 7);
   
   const abcA = all.filter((c: any) => c.abcClass === 'A').length;
   const abcB = all.filter((c: any) => c.abcClass === 'B').length;
@@ -119,15 +119,15 @@ export default function ReportsScreen() {
         >
           <Text style={styles.cardTitle}>📊 ABC Analysis</Text>
           <View style={styles.listItem}>
-            <View style={styles.rowBetween}><Text style={styles.itemTitle}>A Class (Top 70% Revenue)</Text><Text style={[styles.itemTitleBold, { color: theme.colors.blue }]}>{abcA}</Text></View>
+            <View style={styles.rowBetween}><Text style={styles.itemTitle}>A Class (Top 80% Profit)</Text><Text style={[styles.itemTitleBold, { color: theme.colors.blue }]}>{abcA}</Text></View>
             <View style={styles.progressBarBg}><View style={[styles.progressBarFill, { width: '70%' }]} /></View>
           </View>
           <View style={styles.listItem}>
-            <View style={styles.rowBetween}><Text style={styles.itemTitle}>B Class (Next 20% Revenue)</Text><Text style={[styles.itemTitleBold, { color: theme.colors.green }]}>{abcB}</Text></View>
+            <View style={styles.rowBetween}><Text style={styles.itemTitle}>B Class (Next 15% Profit)</Text><Text style={[styles.itemTitleBold, { color: theme.colors.green }]}>{abcB}</Text></View>
             <View style={styles.progressBarBg}><View style={[styles.progressBarFill, { width: '20%', backgroundColor: theme.colors.green }]} /></View>
           </View>
           <View style={styles.listItem}>
-            <View style={styles.rowBetween}><Text style={styles.itemTitle}>C Class (Remaining 10% Revenue)</Text><Text style={styles.itemTitleBold}>{abcC}</Text></View>
+            <View style={styles.rowBetween}><Text style={styles.itemTitle}>C Class (Rest / No Profit)</Text><Text style={styles.itemTitleBold}>{abcC}</Text></View>
             <View style={styles.progressBarBg}><View style={[styles.progressBarFill, { width: '10%', backgroundColor: theme.colors.textSecondary }]} /></View>
           </View>
         </MotiView>
@@ -303,12 +303,12 @@ export default function ReportsScreen() {
           transition={{ type: 'timing', duration: 300, delay: 550 }}
           style={styles.card}
         >
-          <Text style={styles.cardTitle}>🔄 Stock Turnover</Text>
+          <Text style={styles.cardTitle}>🔄 GMROI (yearly profit / stock value)</Text>
           {turnover.map((item: any) => (
             <View key={item.productId} style={styles.listItem}>
               <View style={styles.rowBetween}>
                 <Text style={styles.itemTitle}>{item.productName}</Text>
-                <Text style={styles.itemTitleBold}>{item.stockTurnover}x</Text>
+                <Text style={styles.itemTitleBold}>{item.gmroi}x</Text>
               </View>
             </View>
           ))}

@@ -129,3 +129,14 @@ Summary: Added MAX_STOCKOUT_UPLIFT = 1.25. Measured baseline WAPE 107.1% (AI 75.
 Files Modified:
 - src/services/forecast.ts, scratch/forecast_eval.py, tests/, memory/DECISIONS.md
 Important Notes: Remaining over-forecast is not mainly from stock-outs.
+
+---
+
+Date: 2026-12-05
+Task: Phase 2 - calculation logic
+Summary: Implemented the new demand, ABC, FSN, order, status, season and GMROI rules; removed unused metrics (overallAvgMonthly, monthlyValues, last5RouteAvg, growth3m, avgQtyPerCustomer, avgQtyPerBill, noSaleDays, profitPerRoute, profitPerCustomer, fast/slowMovingScore, routeForecast, purchaseRec, aiOrderQty, aiPurchaseRec, aiStatus, stockTurnover).
+Files Created:
+- src/services/inventory.ts, tests/inventory.test.js
+Files Modified:
+- src/services/calculations.ts, src/services/forecast.ts, src/hooks/useDashboardData.tsx, app/(tabs)/index.tsx, reorder.tsx, reports.tsx, package.json
+Important Notes: Pelmadulla data check (before AI override): items to order 152 -> 87, order value Rs 275k -> 362k. 135 of 340 products carry a season flag for the Dec-Jan window. Not yet tested on a phone.

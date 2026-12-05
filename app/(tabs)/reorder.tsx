@@ -13,6 +13,7 @@ const filters = [
   { id: 'urgent', label: '🔴 Urgent' },
   { id: 'soon', label: '🟡 Soon' },
   { id: 'healthy', label: '🟢 Healthy' },
+  { id: 'overstock', label: '📦 Overstock' },
   { id: 'dead', label: '🐢 Dead Stock' },
   { id: 'growing', label: '📈 Growing' },
 ];
@@ -40,7 +41,8 @@ export default function ReorderScreen() {
     items = items.filter((c: any) => c.productName.toLowerCase().includes(q));
   }
   switch (filter) {
-    case 'urgent': items = items.filter((c: any) => c.status === 'urgent' || c.currentStock === 0); break;
+    case 'urgent': items = items.filter((c: any) => c.status === 'urgent'); break;
+    case 'overstock': items = items.filter((c: any) => c.status === 'overstock'); break;
     case 'soon': items = items.filter((c: any) => c.status === 'soon'); break;
     case 'healthy': items = items.filter((c: any) => c.status === 'healthy'); break;
     case 'dead': items = items.filter((c: any) => c.status === 'dead'); break;
@@ -48,7 +50,7 @@ export default function ReorderScreen() {
   }
   
   items = items.sort((a: any, b: any) => {
-    const o: any = { urgent: 0, soon: 1, dead: 2, healthy: 3 };
+    const o: any = { urgent: 0, soon: 1, overstock: 2, dead: 3, healthy: 4 };
     return (o[a.status] ?? 9) - (o[b.status] ?? 9) || b.priorityScore - a.priorityScore;
   });
 
@@ -87,6 +89,11 @@ export default function ReorderScreen() {
             </View>
           )}
 
+          <Text style={styles.statLabel}>
+            {item.itemClass} · cover {item.stockCoverage === 999 ? '∞' : `${item.stockCoverage}d`}
+            {item.isSeason ? ` · 🗓️ Season: last year ${item.lastYearSameWindowQty}, order ${item.seasonOrderQty}` : ''}
+          </Text>
+
           {/* Lost sales warning */}
           {item.lostSalesEstimate > 0 && (
             <View style={styles.lostSalesRow}>
@@ -107,8 +114,8 @@ export default function ReorderScreen() {
             </View>
             <View style={styles.statBox}>
               <Text style={styles.statLabel}>Need Order</Text>
-              <Text style={[styles.statValue, { color: item.orderQty > 50 ? theme.colors.red : item.orderQty > 20 ? theme.colors.yellow : theme.colors.green }]}>
-                {item.orderQty} <Text style={{ fontSize: 10, color: theme.colors.textSecondary, fontFamily: 'Inter_500Medium' }}>({item.forecastMethod === 'AI' ? 'AI' : 'Avg'}: {item.forecastOrderQty})</Text>
+              <Text style={[styles.statValue, { color: item.status === 'urgent' ? theme.colors.red : item.status === 'soon' ? theme.colors.yellow : theme.colors.green }]}>
+                {item.orderQty} <Text style={{ fontSize: 10, color: theme.colors.textSecondary, fontFamily: 'Inter_500Medium' }}>({item.forecastMethod === 'AI' ? 'AI' : 'Avg'})</Text>
               </Text>
             </View>
             <View style={styles.statBox}>
@@ -265,7 +272,7 @@ export default function ReorderScreen() {
                 </TouchableOpacity>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.modalTitle}>{selectedItem.productName}</Text>
-                  <Text style={styles.modalSubtitle}>ABC: {selectedItem.abcClass} ● Sold: {selectedItem.totalQty} ● Rev: Rs.{(selectedItem.revenue / 1000).toFixed(0)}k ● Last Cost: Rs.{selectedItem.lastPurchaseCost.toFixed(2)}</Text>
+                  <Text style={styles.modalSubtitle}>Class: {selectedItem.itemClass} ● Sold: {selectedItem.totalQty} ● Rev: Rs.{(selectedItem.revenue / 1000).toFixed(0)}k ● Last Cost: Rs.{selectedItem.lastPurchaseCost.toFixed(2)}</Text>
                 </View>
               </View>
 
@@ -280,8 +287,8 @@ export default function ReorderScreen() {
                     <Text style={[styles.recVal, { color: theme.colors.blue, fontSize: 22 }]}>{selectedItem.orderQty}</Text>
                   </View>
                   <View style={styles.recItem}>
-                    <Text style={styles.recLabel}>AI Need Order</Text>
-                    <Text style={[styles.recVal, { color: theme.colors.green, fontSize: 22 }]}>{selectedItem.aiOrderQty}</Text>
+                    <Text style={styles.recLabel}>Method</Text>
+                    <Text style={[styles.recVal, { color: theme.colors.green, fontSize: 16 }]}>{selectedItem.forecastMethod === 'AI' ? 'AI' : '12-wk avg'}</Text>
                   </View>
                   <View style={styles.recItem}>
                     <Text style={styles.recLabel}>Status</Text>
@@ -308,22 +315,23 @@ export default function ReorderScreen() {
                     ['Route Coverage', selectedItem.routeCoverage, 'routes'],
                     ['Days Since Sale', selectedItem.daysSinceLastSale+'d', selectedItem.daysSinceLastSale>90?'🐢':selectedItem.daysSinceLastSale>30?'⚠️':'✅'],
                     ['Lead Time Demand', selectedItem.leadTimeDemand, '7 days'], 
-                    ['Safety Stock', selectedItem.safetyStock, '20%'], 
+                    ['Safety Stock', selectedItem.safetyStock, 'by class'], 
                     ['Reorder Point', selectedItem.reorderPoint, ''],
                     ['Stock Coverage', selectedItem.stockCoverage===999?'∞':selectedItem.stockCoverage+'d', ''], 
                     ['Revenue', 'Rs.'+(selectedItem.revenue/1000).toFixed(1)+'k', ''],
                     ['Last Purchase Cost', 'Rs.'+selectedItem.lastPurchaseCost.toFixed(2), 'per unit'],
                     ['Profit', 'Rs.'+(selectedItem.profit/1000).toFixed(1)+'k', selectedItem.revenue?'Margin '+((selectedItem.profit/selectedItem.revenue)*100).toFixed(1)+'%':''],
                     ['Stock Value', 'Rs.'+(selectedItem.stockValue/1000).toFixed(1)+'k', ''], 
-                    ['Turnover', selectedItem.stockTurnover+'x', ''],
+                    ['GMROI', selectedItem.gmroi === null ? 'N/A' : selectedItem.gmroi+'x', 'yearly profit / stock'],
+                    ['Weekly Demand', selectedItem.weeklyDemand.toFixed(1), selectedItem.activeWeeks+'/26 weeks sold'],
+                    ['Last Year Window', selectedItem.lastYearSameWindowQty, 'next 4 weeks'],
+                    ['Season Order', selectedItem.seasonOrderQty, selectedItem.isSeason ? '🗓️ season' : 'no season'],
                     ['Seasonal Index', selectedItem.seasonalIndex.toFixed(2), selectedItem.seasonalIndex>1.2?'📈':selectedItem.seasonalIndex<0.8?'📉':'Normal'],
                     ['Next Month', selectedItem.nextMonthForecast, 'forecast'], 
                     ['AI Next Month', selectedItem.aiNextMonthForecast, 'AI forecast'],
                     ['NM Score', selectedItem.smartScore+'/100', selectedItem.smartScore>70?'🌟':selectedItem.smartScore>40?'⭐':''],
                     ['Health', selectedItem.healthScore+'/100', selectedItem.healthScore>70?'✅':selectedItem.healthScore>40?'⚠️':'🔴'],
                     ['Priority', selectedItem.priorityScore, 'rank'], 
-                    ['Purchase Rec', selectedItem.purchaseRec, 'forecast+safety-stock'],
-                    ['AI Purchase Rec', selectedItem.aiPurchaseRec, 'AI forecast+safety'],
                     ['Best Forecast', selectedItem.forecastQty, selectedItem.forecastMethod === 'AI' ? 'method: AI' : 'method: 12-wk avg'],
                     ['AI Error', selectedItem.aiWape === null ? 'N/A' : Math.round(selectedItem.aiWape)+'%', 'WAPE, last 3 months'],
                     ['Avg Error', selectedItem.baselineWape === null ? 'N/A' : Math.round(selectedItem.baselineWape)+'%', 'WAPE, last 3 months'],

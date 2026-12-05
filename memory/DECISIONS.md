@@ -64,3 +64,10 @@ Date: 2026-12-05
 Decision: Excluding stock-out days may raise the baseline rate by at most 1.25x over the all-days average (MAX_STOCKOUT_UPLIFT).
 Reason: User chose a cap. Uncapped, the baseline WAPE was 121% (Jul-Oct 2026); at 1.25x it is 107%; with no exclusion 99%.
 Impact: src/services/forecast.ts and scratch/forecast_eval.py. Phase 2 daily demand should use the same cap.
+
+---
+
+Date: 2026-12-05
+Decision: Phase 2 calculation rules (rules and constants in src/services/inventory.ts): demand from last 12 weeks (stock-out excluded, 1.25x cap); ABC by 12-month profit 80/15/5; FSN over 26 weeks; order rules by class; statuses dead > overstock > urgent > soon > healthy; season = last year's next-4-weeks sales > 1.2x current demand; minimum pack = median qty per bill line; AI demand used for ordering only where it beat the baseline. The "All Sectors" button stays unchanged.
+Reason: Approved by the user.
+Impact: Replaces the revenue ABC, whole-history daily average, stock turnover and fixed qty thresholds. Supersedes the formulas in ARCHITECTURE.md sections 1-2. web-prototype/ still uses the old rules.
