@@ -75,8 +75,15 @@ export default function ReorderScreen() {
         >
           <View style={styles.itemHeader}>
             <Text style={styles.itemName}>{item.productName}</Text>
-            <View style={[styles.statusBadge, { backgroundColor: item.status === 'urgent' ? theme.colors.redBg : item.status === 'soon' ? theme.colors.yellowBg : theme.colors.greenBg }]}>
-              <Text style={[styles.statusText, { color: item.status === 'urgent' ? theme.colors.red : item.status === 'soon' ? theme.colors.yellow : theme.colors.green }]}>{item.statusLabel}</Text>
+            <View style={{ flexDirection: 'row', gap: 4, alignItems: 'center' }}>
+              <View style={[styles.statusBadge, { backgroundColor: item.confidenceLevel === 'High' ? theme.colors.greenBg : item.confidenceLevel === 'Medium' ? theme.colors.yellowBg : theme.colors.border }]}>
+                <Text style={[styles.statusText, { color: item.confidenceLevel === 'High' ? theme.colors.green : item.confidenceLevel === 'Medium' ? theme.colors.yellow : theme.colors.textSecondary }]}>
+                  {item.confidenceLevel === 'High' ? '🟢' : item.confidenceLevel === 'Medium' ? '🟡' : '⚪'} {item.confidenceLevel}
+                </Text>
+              </View>
+              <View style={[styles.statusBadge, { backgroundColor: item.status === 'urgent' ? theme.colors.redBg : item.status === 'soon' ? theme.colors.yellowBg : theme.colors.greenBg }]}>
+                <Text style={[styles.statusText, { color: item.status === 'urgent' ? theme.colors.red : item.status === 'soon' ? theme.colors.yellow : theme.colors.green }]}>{item.statusLabel}</Text>
+              </View>
             </View>
           </View>
 
@@ -98,6 +105,17 @@ export default function ReorderScreen() {
                 <Text style={[styles.statValue, { color, fontSize: 13 }]} numberOfLines={1}>{value}</Text>
               </View>
             ))}
+          </View>
+
+          <View style={styles.salesRow}>
+            <View style={styles.statBox}>
+              <Text style={styles.statLabel}>Total Revenue</Text>
+              <Text style={[styles.salesValue, { color: theme.colors.blue }]}>Rs. {(item.revenue / 1000).toFixed(1)}k</Text>
+            </View>
+            <View style={styles.statBox}>
+              <Text style={styles.statLabel}>Total Profit</Text>
+              <Text style={[styles.salesValue, { color: theme.colors.green }]}>Rs. {(item.profit / 1000).toFixed(1)}k</Text>
+            </View>
           </View>
 
           <View style={styles.orderActionRow}>
