@@ -7,7 +7,7 @@ import { ArrowLeft } from 'lucide-react-native';
 import { theme } from '../theme';
 import { useDashboardData } from '../hooks/useDashboardData';
 
-export function Screen({ title, children }: { title: string; children: React.ReactNode }) {
+export function Screen({ title, subtitle, children }: { title: string; subtitle?: string; children: React.ReactNode }) {
   const router = useRouter();
   const { selectedSector, loading, error } = useDashboardData();
   return (
@@ -18,7 +18,7 @@ export function Screen({ title, children }: { title: string; children: React.Rea
         </TouchableOpacity>
         <View style={{ flex: 1 }}>
           <Text style={ui.title}>{title}</Text>
-          <Text style={ui.sub}>{selectedSector}</Text>
+          <Text style={ui.sub}>{subtitle || selectedSector}</Text>
         </View>
       </View>
       {loading ? (

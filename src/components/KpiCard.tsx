@@ -7,6 +7,7 @@ import { useShops } from '../hooks/useShops';
 import { weeklyKpis, lowCoverAFast, localToday, LOW_COVER_DAYS, SHOP_RULES } from '../services/shops';
 import { toDay } from '../services/forecast';
 import { money } from './Screen';
+import { useNetWorth } from '../hooks/useNetWorth';
 
 // Past stock cover cannot be rebuilt from sales data, so the count is remembered on the phone
 const HISTORY_FILE = FileSystem.documentDirectory + 'kpi_low_cover_history.json';
@@ -54,6 +55,10 @@ export default function KpiCard() {
   const lowCover = calculations.length ? lowCoverAFast(calculations) : null;
   const lowCoverBefore = useLowCoverBefore(sector, today, lowCover);
 
+  const { status, snapshots } = useNetWorth();
+  const [previousSnapshot, lastSnapshot] = [snapshots[snapshots.length - 2], snapshots[snapshots.length - 1]];
+  const netWorth = lastSnapshot ? Number(lastSnapshot.net_worth) : null;
+
   const percentOf = (before: number | null) => (d: number) => (before ? `${((d / before) * 100).toFixed(0)}%` : money(d));
   const rows: { label: string; value: string; delta: Change }[] = [
     { label: 'Sales this month', value: money(k.current.sales), delta: change(k.current.sales, k.previous.sales || null, percentOf(k.previous.sales)) },
@@ -61,7 +66,13 @@ export default function KpiCard() {
     { label: 'Average bill', value: k.current.avgBill === null ? '—' : money(k.current.avgBill), delta: change(k.current.avgBill, k.previous.avgBill, percentOf(k.previous.avgBill)) },
     { label: `Active shops (${SHOP_RULES.inactiveDays}d)`, value: String(k.activeShops), delta: change(k.activeShops, k.activeShopsBefore, String) },
     { label: `A-Fast cover < ${LOW_COVER_DAYS}d`, value: lowCover === null ? '—' : String(lowCover), delta: change(lowCover, lowCoverBefore, String, false) },
-    { label: 'Net worth', value: '—', delta: { text: 'coming in Phase 4', good: null } },
+    {
+      label: lastSnapshot ? `Net worth (${String(lastSnapshot.snapshot_date).substring(0, 7)})` : 'Net worth',
+      value: netWorth === null ? '—' : money(netWorth),
+      delta: netWorth === null
+        ? { text: status === 'missing' ? 'run SQL file 002' : 'no snapshot yet', good: null }
+        : change(netWorth, previousSnapshot ? Number(previousSnapshot.net_worth) : null, money),
+    },
   ];
 
   return (

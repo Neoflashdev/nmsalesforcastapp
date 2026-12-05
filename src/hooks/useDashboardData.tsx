@@ -5,6 +5,7 @@ import { loadModelDynamically, getModelInfo } from '../services/xgboostPredictor
 import { buildHistory, evaluateForecasts, baselineMonthQty, AccuracySummary } from '../services/forecast';
 import * as FileSystem from 'expo-file-system/legacy';
 import { orderGap } from '../services/shops';
+import { stockValueAtCost, receivables, supplierOwed, round2 } from '../services/netWorth';
 
 const SYNC_QUEUE_FILE = FileSystem.documentDirectory + 'pending_sync_queue.json';
 const CASH_CONFIG_FILE = FileSystem.documentDirectory + 'cached_cash_config.json';
@@ -142,6 +143,8 @@ interface DashboardData {
   forecastAccuracy: AccuracySummary | null;
   /** Bills and lines of the selected sector */
   sectorData: { sector: string; headers: any[]; details: any[] };
+  /** Auto-filled net worth figures: always Pelmadulla, whatever sector is selected */
+  netWorthAuto: Record<string, number>;
   loading: boolean;
   error: string | null;
   refresh: () => Promise<void>;
@@ -285,6 +288,7 @@ export function DashboardDataProvider({ children }: { children: React.ReactNode 
     modelInfo: { lastTrainedMonth: 'N/A', trainedAt: 'N/A' },
     forecastAccuracy: null,
     sectorData: { sector: 'Pelmadulla', headers: [], details: [] },
+    netWorthAuto: {},
     creditCustomers: [],
     chequeCustomers: [],
     creditSummary: { totalValue: 0, count: 0, overdueValue: 0 },
@@ -1245,7 +1249,20 @@ export function DashboardDataProvider({ children }: { children: React.ReactNode 
         }
       }
 
+      const isPelmadullaRow = (x: any) => x.sector?.toLowerCase() === 'pelmadulla';
+      const owedToUs = receivables(rawData.salesHeaders.filter(isPelmadullaRow), activeOverrides);
+
       setData({
+        netWorthAuto: {
+          stock_value_pelmadulla: stockValueAtCost(rawData.stocks.filter(isPelmadullaRow)),
+          receivables_credit: owedToUs.credit,
+          receivables_cheques: owedToUs.cheques,
+          cash_on_hand: round2(balanceCash),
+          bank_1: round2(balanceBank1),
+          bank_2: round2(balanceBank2),
+          ac_account: round2(balanceAC),
+          supplier_credit: supplierOwed(cashConfig?.supplier_credits, cashConfig?.supplier_cheques),
+        },
         calculations,
         salesTrend: result.salesTrend,
         monthlyBreakdown: result.monthlyBreakdown,

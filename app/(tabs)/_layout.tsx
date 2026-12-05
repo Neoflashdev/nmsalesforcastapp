@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Tabs, useRouter } from 'expo-router';
 import { View, Text, TouchableOpacity, StyleSheet, Dimensions, Pressable, ScrollView } from 'react-native';
-import { LayoutDashboard, ShoppingCart, Map, BarChart3, Receipt, Menu, CreditCard, Banknote, X, ChevronRight, PackageX, Store, ReceiptText } from 'lucide-react-native';
+import { LayoutDashboard, ShoppingCart, Map, BarChart3, Receipt, Menu, CreditCard, Banknote, X, ChevronRight, PackageX, Store, ReceiptText, Landmark } from 'lucide-react-native';
 import { MotiView } from 'moti';
 import { theme } from '../../src/theme';
 
@@ -50,6 +50,12 @@ function SidebarDrawer({ onClose }: SidebarDrawerProps) {
       icon: ReceiptText,
       route: '/small-bills',
       description: 'Bill size and falling bill values'
+    },
+    {
+      title: 'Net Worth',
+      icon: Landmark,
+      route: '/net-worth',
+      description: 'Monthly snapshots and trend'
     }
   ];
 

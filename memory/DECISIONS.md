@@ -78,3 +78,10 @@ Date: 2026-12-05
 Decision: Phase 3 screen rules (SHOP_RULES in src/services/shops.ts): recovery = no bill for 45+ days (45-120, over 120); small bill = under 10 lines; bill value dropping = last 3 bills more than 20% below the 3 before (6+ bills needed); KPI month figures are month-to-date against the same days of last month; shops and A-Fast cover compare with 7 days ago. The cover history is kept in a file on the phone (no database change). Screens follow the selected sector.
 Reason: Plan approved by the user.
 Impact: New routes /slow-stock, /shop-recovery, /small-bills.
+
+---
+
+Date: 2026-12-05
+Decision: Net worth = Pelmadulla stock at cost + unpaid credit + unconfirmed cheques + cash, both banks, A/C account + other assets - (supplier credit/cheques + lorry + bank loan + other liabilities). "Profit management" is not counted. Auto values can be overwritten before saving. One snapshot per month, insert only. Old capital_calculator rows are only read, for the trend chart.
+Reason: Plan approved by the user.
+Impact: New table net_worth_snapshots (supabase/sql/002), RLS not enabled; route /net-worth.

@@ -151,3 +151,14 @@ Files Created:
 Files Modified:
 - app/(tabs)/reorder.tsx, index.tsx, _layout.tsx, src/hooks/useDashboardData.tsx, package.json
 Important Notes: tsc, npm test and Android bundle export pass. Not yet tested on a phone.
+
+---
+
+Date: 2026-12-05
+Task: Phase 4 - net worth snapshots
+Summary: SQL file, Net Worth screen, trend chart, KPI card value. The app shows a "run the SQL file" message until the table exists.
+Files Created:
+- supabase/sql/002_net_worth_snapshots.sql, src/services/netWorth.ts, src/hooks/useNetWorth.ts, app/net-worth.tsx, tests/netWorth.test.js
+Files Modified:
+- src/hooks/useDashboardData.tsx, src/components/KpiCard.tsx, Screen.tsx, app/(tabs)/_layout.tsx, package.json
+Important Notes: tsc, npm test and Android bundle export pass. Saving not tested (production table not created yet); not tested on a phone.
