@@ -71,3 +71,10 @@ Date: 2026-12-05
 Decision: Phase 2 calculation rules (rules and constants in src/services/inventory.ts): demand from last 12 weeks (stock-out excluded, 1.25x cap); ABC by 12-month profit 80/15/5; FSN over 26 weeks; order rules by class; statuses dead > overstock > urgent > soon > healthy; season = last year's next-4-weeks sales > 1.2x current demand; minimum pack = median qty per bill line; AI demand used for ordering only where it beat the baseline. The "All Sectors" button stays unchanged.
 Reason: Approved by the user.
 Impact: Replaces the revenue ABC, whole-history daily average, stock turnover and fixed qty thresholds. Supersedes the formulas in ARCHITECTURE.md sections 1-2. web-prototype/ still uses the old rules.
+
+---
+
+Date: 2026-12-05
+Decision: Phase 3 screen rules (SHOP_RULES in src/services/shops.ts): recovery = no bill for 45+ days (45-120, over 120); small bill = under 10 lines; bill value dropping = last 3 bills more than 20% below the 3 before (6+ bills needed); KPI month figures are month-to-date against the same days of last month; shops and A-Fast cover compare with 7 days ago. The cover history is kept in a file on the phone (no database change). Screens follow the selected sector.
+Reason: Plan approved by the user.
+Impact: New routes /slow-stock, /shop-recovery, /small-bills.

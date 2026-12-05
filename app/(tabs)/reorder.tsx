@@ -19,7 +19,8 @@ const filters = [
 ];
 
 export default function ReorderScreen() {
-  const { calculations, loading, addToOrder, orderItems } = useDashboardData();
+  const { calculations, loading, addToOrder, orderItems, selectedSector } = useDashboardData();
+  const [classFilter, setClassFilter] = useState('all');
   const [filter, setFilter] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedItem, setSelectedItem] = useState<any>(null);
@@ -49,16 +50,20 @@ export default function ReorderScreen() {
     case 'growing': items = items.filter((c: any) => c.growthRate > 10 && c.totalQty > 0); break;
   }
   
-  items = items.sort((a: any, b: any) => {
-    const o: any = { urgent: 0, soon: 1, overstock: 2, dead: 3, healthy: 4 };
-    return (o[a.status] ?? 9) - (o[b.status] ?? 9) || b.priorityScore - a.priorityScore;
-  });
+  const classes = Array.from(new Set<string>(calculations.map((c: any) => c.itemClass).filter(Boolean))).sort();
+  if (classFilter !== 'all') items = items.filter((c: any) => c.itemClass === classFilter);
+
+  // A-Fast first, then items that need an order, each by lowest days of cover
+  const rank = (c: any) => (c.itemClass === 'A-Fast' ? 0 : c.orderQty > 0 ? 1 : 2);
+  items = [...items].sort((a: any, b: any) => rank(a) - rank(b) || a.stockCoverage - b.stockCoverage || b.priorityScore - a.priorityScore);
+
+  const suggested = items.filter((c: any) => c.orderQty > 0);
+  const budget = suggested.reduce((s: number, c: any) => s + c.orderQty * (c.lastPurchaseCost || 0), 0);
+  const cartTotal = orderItems.reduce((s, i) => s + i.qty * i.lastCost, 0);
+  const money = (v: number) => `Rs. ${Math.round(v).toLocaleString('en-US')}`;
 
   const renderItem = ({ item, index }: { item: any, index: number }) => {
-    const whyText = item.growthRate > 10 ? '📈 Demand ↑' : item.daysSinceLastSale > 90 ? '🐢 Dead' : (item.stockoutRisk && item.growthRate <= 10) ? '⚠️ Risk' : (item.orderQty > 0 && item.growthRate <= 10 && item.daysSinceLastSale <= 90) ? '📦 Restock' : '';
     const isAdded = orderItems.some((oi) => oi.productId === item.productId);
-    const confidenceColor = item.confidenceLevel === 'High' ? theme.colors.green : item.confidenceLevel === 'Medium' ? theme.colors.yellow : theme.colors.textSecondary;
-    const confidenceBg = item.confidenceLevel === 'High' ? theme.colors.greenBg : item.confidenceLevel === 'Medium' ? theme.colors.yellowBg : theme.colors.border;
 
     return (
       <TouchableOpacity onPress={() => setSelectedItem(item)} activeOpacity={0.8}>
@@ -70,71 +75,29 @@ export default function ReorderScreen() {
         >
           <View style={styles.itemHeader}>
             <Text style={styles.itemName}>{item.productName}</Text>
-            <View style={{ flexDirection: 'row', gap: 4, alignItems: 'center' }}>
-              <View style={[styles.statusBadge, { backgroundColor: confidenceBg }]}>
-                <Text style={[styles.statusText, { color: confidenceColor }]}>
-                  {item.confidenceLevel === 'High' ? '🟢' : item.confidenceLevel === 'Medium' ? '🟡' : '⚪'} {item.confidenceLevel}
-                </Text>
-              </View>
-              <View style={[styles.statusBadge, { backgroundColor: item.status === 'urgent' ? theme.colors.redBg : item.status === 'soon' ? theme.colors.yellowBg : theme.colors.greenBg }]}>
-                <Text style={[styles.statusText, { color: item.status === 'urgent' ? theme.colors.red : item.status === 'soon' ? theme.colors.yellow : theme.colors.green }]}>{item.statusLabel}</Text>
-              </View>
+            <View style={[styles.statusBadge, { backgroundColor: item.status === 'urgent' ? theme.colors.redBg : item.status === 'soon' ? theme.colors.yellowBg : theme.colors.greenBg }]}>
+              <Text style={[styles.statusText, { color: item.status === 'urgent' ? theme.colors.red : item.status === 'soon' ? theme.colors.yellow : theme.colors.green }]}>{item.statusLabel}</Text>
             </View>
           </View>
 
-          {/* Stockout date warning */}
-          {item.stockoutDate && item.stockCoverage !== 999 && item.stockCoverage <= 14 && item.currentStock > 0 && (
-            <View style={styles.stockoutWarningRow}>
-              <Text style={styles.stockoutWarningText}>⚡ Stockout on {item.stockoutDate} ({Math.round(item.stockCoverage)}d left)</Text>
-            </View>
-          )}
-
-          <Text style={styles.statLabel}>
-            {item.itemClass} · cover {item.stockCoverage === 999 ? '∞' : `${item.stockCoverage}d`}
-            {item.isSeason ? ` · 🗓️ Season: last year ${item.lastYearSameWindowQty}, order ${item.seasonOrderQty}` : ''}
+          <Text style={[styles.statLabel, { marginBottom: theme.spacing.sm }]}>
+            {item.itemClass} · {item.forecastMethod === 'AI' ? 'AI' : 'Baseline'}
+            {item.isSeason ? ` · 🗓️ Season (suggests ${item.seasonOrderQty})` : ''}
           </Text>
 
-          {/* Lost sales warning */}
-          {item.lostSalesEstimate > 0 && (
-            <View style={styles.lostSalesRow}>
-              <Text style={styles.lostSalesText}>🚨 Lost Sales Est: ~{item.lostSalesEstimate} units (stock = 0)</Text>
-            </View>
-          )}
-          
           <View style={styles.statsRow}>
-            <View style={styles.statBox}>
-              <Text style={styles.statLabel}>Stock</Text>
-              <Text style={[styles.statValue, { color: item.currentStock === 0 ? theme.colors.red : theme.colors.text }]}>
-                {item.currentStock} {item.currentStock === 0 ? '🚫' : ''}
-              </Text>
-            </View>
-            <View style={styles.statBox}>
-              <Text style={styles.statLabel}>Last 30d</Text>
-              <Text style={styles.statValue}>{item.last30}</Text>
-            </View>
-            <View style={styles.statBox}>
-              <Text style={styles.statLabel}>Need Order</Text>
-              <Text style={[styles.statValue, { color: item.status === 'urgent' ? theme.colors.red : item.status === 'soon' ? theme.colors.yellow : theme.colors.green }]}>
-                {item.orderQty} <Text style={{ fontSize: 10, color: theme.colors.textSecondary, fontFamily: 'Inter_500Medium' }}>({item.forecastMethod === 'AI' ? 'AI' : 'Avg'})</Text>
-              </Text>
-            </View>
-            <View style={styles.statBox}>
-              <Text style={styles.statLabel}>Why</Text>
-              <Text style={[styles.statValue, { fontSize: 13, color: theme.colors.textSecondary }]}>
-                {whyText || '-'}
-              </Text>
-            </View>
-          </View>
-
-          <View style={styles.salesRow}>
-            <View style={styles.statBox}>
-              <Text style={styles.statLabel}>Total Revenue</Text>
-              <Text style={[styles.salesValue, { color: theme.colors.blue }]}>Rs. {(item.revenue / 1000).toFixed(1)}k</Text>
-            </View>
-            <View style={styles.statBox}>
-              <Text style={styles.statLabel}>Total Profit</Text>
-              <Text style={[styles.salesValue, { color: theme.colors.green }]}>Rs. {(item.profit / 1000).toFixed(1)}k</Text>
-            </View>
+            {[
+              ['Weekly', item.weeklyDemand.toFixed(1), theme.colors.text],
+              ['Stock', item.currentStock, item.currentStock === 0 ? theme.colors.red : theme.colors.text],
+              ['Cover', item.stockCoverage === 999 ? '∞' : `${Math.round(item.stockCoverage)}d`, item.stockCoverage < 14 ? theme.colors.red : theme.colors.text],
+              ['Order', item.orderQty, theme.colors.blue],
+              ['Cost', item.orderQty > 0 ? money(item.orderQty * (item.lastPurchaseCost || 0)) : '-', theme.colors.text],
+            ].map(([label, value, color]: any) => (
+              <View key={label} style={[styles.statBox, label === 'Cost' && { flex: 1.6 }]}>
+                <Text style={styles.statLabel}>{label}</Text>
+                <Text style={[styles.statValue, { color, fontSize: 13 }]} numberOfLines={1}>{value}</Text>
+              </View>
+            ))}
           </View>
 
           <View style={styles.orderActionRow}>
@@ -227,7 +190,18 @@ export default function ReorderScreen() {
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
       <View style={styles.header}>
-        <Text style={styles.title}>Reorder <Text style={styles.countText}>— {items.length} items</Text></Text>
+        <Text style={styles.title}>Purchase Planner <Text style={styles.countText}>— {items.length} items</Text></Text>
+        <Text style={styles.countText}>{selectedSector}</Text>
+        <View style={styles.budgetBox}>
+          <View style={styles.statBox}>
+            <Text style={styles.statLabel}>Suggested budget ({suggested.length} items shown)</Text>
+            <Text style={styles.statValue}>{money(budget)}</Text>
+          </View>
+          <View>
+            <Text style={styles.statLabel}>In Order Value cart</Text>
+            <Text style={[styles.statValue, { color: theme.colors.blue }]}>{money(cartTotal)}</Text>
+          </View>
+        </View>
       </View>
 
       <View style={styles.searchContainer}>
@@ -242,6 +216,13 @@ export default function ReorderScreen() {
       </View>
 
       <View style={styles.filtersWrapper}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[styles.filters, { paddingBottom: 0 }]}>
+          {['all', ...classes].map(c => (
+            <TouchableOpacity key={c} style={[styles.filterChip, classFilter === c && styles.filterChipActive]} onPress={() => setClassFilter(c)}>
+              <Text style={[styles.filterText, classFilter === c && styles.filterTextActive]}>{c === 'all' ? 'All Classes' : c}</Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>
           {filters.map(f => (
             <TouchableOpacity
@@ -489,6 +470,7 @@ const styles = StyleSheet.create({
   filterTextActive: {
     color: '#fff',
   },
+  budgetBox: { flexDirection: 'row', backgroundColor: theme.colors.blueBg, borderRadius: theme.radius.md, padding: 12, marginTop: theme.spacing.sm },
   list: { padding: theme.spacing.md, paddingBottom: 100 },
   itemCard: {
     backgroundColor: theme.colors.card,

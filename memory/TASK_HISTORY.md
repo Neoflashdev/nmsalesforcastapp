@@ -140,3 +140,14 @@ Files Created:
 Files Modified:
 - src/services/calculations.ts, src/services/forecast.ts, src/hooks/useDashboardData.tsx, app/(tabs)/index.tsx, reorder.tsx, reports.tsx, package.json
 Important Notes: Pelmadulla data check (before AI override): items to order 152 -> 87, order value Rs 275k -> 362k. 135 of 340 products carry a season flag for the Dec-Jan window. Not yet tested on a phone.
+
+---
+
+Date: 2026-12-05
+Task: Phase 3 - new and improved screens
+Summary: Purchase Planner, three new screens, Weekly KPI card; customerRevisitAlerts now shares orderGap with Shop Recovery. Net worth shows a dash until Phase 4.
+Files Created:
+- src/services/shops.ts, src/hooks/useShops.ts, src/components/Screen.tsx, src/components/KpiCard.tsx, app/slow-stock.tsx, app/shop-recovery.tsx, app/small-bills.tsx, tests/shops.test.js
+Files Modified:
+- app/(tabs)/reorder.tsx, index.tsx, _layout.tsx, src/hooks/useDashboardData.tsx, package.json
+Important Notes: tsc, npm test and Android bundle export pass. Not yet tested on a phone.

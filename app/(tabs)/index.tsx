@@ -6,6 +6,7 @@ import { MotiView } from 'moti';
 import { LineChart } from 'react-native-gifted-charts';
 import { RefreshCw } from 'lucide-react-native';
 import ForecastAccuracyCard from '../../src/components/ForecastAccuracyCard';
+import KpiCard from '../../src/components/KpiCard';
 
 export default function DashboardScreen() {
   const {
@@ -88,6 +89,8 @@ export default function DashboardScreen() {
           </TouchableOpacity>
         ))}
       </View>
+
+      <KpiCard />
 
       <ForecastAccuracyCard summary={forecastAccuracy} trainedAt={modelInfo?.trainedAt} />
 

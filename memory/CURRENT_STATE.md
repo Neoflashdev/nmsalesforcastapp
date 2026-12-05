@@ -5,7 +5,8 @@ This document captures the current status of implementation, ongoing tasks, futu
 ---
 
 Completed:
-* **Phase 2 upgrade (branch upgrade/phase-2):** new calculation rules; waiting for user testing before Phase 3 (screens).
+* **Phase 3 upgrade (branch upgrade/phase-3):** Purchase Planner (Reorder tab), Slow Stock Clearance, Shop Recovery and Small Bills screens (header menu), Weekly KPI card. Waiting for phone testing before Phase 4.
+* **Phase 2 upgrade:** new calculation rules (merged to main).
 * **Phase 1 upgrade (2026-12-05, branch upgrade/phase-1):** retrain/backfill fixes, 12-week baseline, WAPE, accuracy card, method per product, stale-model banner. Waiting for user testing before Phase 2 (calculation logic).
 * **Credit & Cheque Management:** Created a custom Credit Management screen accessible via a header hamburger icon. It calculates and displays summaries of credit/cheque customers and values. Supports recording partial payments, clearing credit bills, setting cheque dates, and confirming cheque clearance, backed by a new persistent Supabase tracking table (`credit_cheque_tracking`). Includes zero-latency rendering on first mount by bundling tracking records in initial loaded data, and a robust offline sync queue using `expo-file-system` to queue transactions during network failures, auto-syncing on reconnect.
 * **Core Mobile Navigation:** Designed a 5-tab cross-platform layout using Expo Router:
@@ -26,7 +27,7 @@ In Progress:
 * **Memory Setup:** Initializing the long-term Project Memory System directories and populating markdown documents.
 
 Next Tasks:
-* **Upgrade Phases 3-5:** new screens, net worth, data loading and code health.
+* **Upgrade Phases 4-5:** net worth snapshots, data loading and code health.
 * **EAS Native Builds:** Compile production builds for Android and iOS using Expo Application Services (EAS Build) configured in `eas.json`.
 * **Automate Revisit Reminders:** Design local notifications to alert sales representatives about customers flagged in `customerRevisitAlerts`.
 

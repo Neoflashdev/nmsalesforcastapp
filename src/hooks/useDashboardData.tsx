@@ -4,6 +4,7 @@ import { computeAll, applyOrderPlan } from '../services/calculations';
 import { loadModelDynamically, getModelInfo } from '../services/xgboostPredictor';
 import { buildHistory, evaluateForecasts, baselineMonthQty, AccuracySummary } from '../services/forecast';
 import * as FileSystem from 'expo-file-system/legacy';
+import { orderGap } from '../services/shops';
 
 const SYNC_QUEUE_FILE = FileSystem.documentDirectory + 'pending_sync_queue.json';
 const CASH_CONFIG_FILE = FileSystem.documentDirectory + 'cached_cash_config.json';
@@ -139,6 +140,8 @@ interface DashboardData {
   lastSynced: string;
   modelInfo: { lastTrainedMonth: string; trainedAt: string };
   forecastAccuracy: AccuracySummary | null;
+  /** Bills and lines of the selected sector */
+  sectorData: { sector: string; headers: any[]; details: any[] };
   loading: boolean;
   error: string | null;
   refresh: () => Promise<void>;
@@ -281,6 +284,7 @@ export function DashboardDataProvider({ children }: { children: React.ReactNode 
     lastSynced: '',
     modelInfo: { lastTrainedMonth: 'N/A', trainedAt: 'N/A' },
     forecastAccuracy: null,
+    sectorData: { sector: 'Pelmadulla', headers: [], details: [] },
     creditCustomers: [],
     chequeCustomers: [],
     creditSummary: { totalValue: 0, count: 0, overdueValue: 0 },
@@ -830,13 +834,9 @@ export function DashboardDataProvider({ children }: { children: React.ReactNode 
       const customerRevisitAlerts: any[] = [];
       for (const [cid, info] of Array.from(customerOrderDatesMap.entries())) {
         if (info.dates.length < 2) continue;
-        info.dates.sort((a, b) => a - b);
-        const gaps: number[] = [];
-        for (let i = 1; i < info.dates.length; i++) {
-          gaps.push(Math.round((info.dates[i] - info.dates[i - 1]) / (1000 * 60 * 60 * 24)));
-        }
-        const avgGap = Math.round(gaps.reduce((s, g) => s + g, 0) / gaps.length);
-        const lastOrderDate = new Date(info.dates[info.dates.length - 1]);
+        const gap = orderGap(info.dates);
+        const avgGap = gap.avgGap!;
+        const lastOrderDate = new Date(gap.last);
         const daysSinceLast = Math.floor((nowDate.getTime() - lastOrderDate.getTime()) / (1000 * 60 * 60 * 24));
         const overdueDays = daysSinceLast - avgGap;
         if (overdueDays > 5) {
@@ -1263,6 +1263,7 @@ export function DashboardDataProvider({ children }: { children: React.ReactNode 
         lastSynced: new Date().toLocaleString(),
         modelInfo: getModelInfo(),
         forecastAccuracy: accuracy.summary,
+        sectorData: { sector: selectedSector, headers: filteredHeaders, details: filteredDetails },
         creditCustomers,
         chequeCustomers,
         creditSummary,

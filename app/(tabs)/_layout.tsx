@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Tabs, useRouter } from 'expo-router';
-import { View, Text, TouchableOpacity, StyleSheet, Dimensions, Pressable } from 'react-native';
-import { LayoutDashboard, ShoppingCart, Map, BarChart3, Receipt, Menu, CreditCard, Banknote, X, ChevronRight } from 'lucide-react-native';
+import { View, Text, TouchableOpacity, StyleSheet, Dimensions, Pressable, ScrollView } from 'react-native';
+import { LayoutDashboard, ShoppingCart, Map, BarChart3, Receipt, Menu, CreditCard, Banknote, X, ChevronRight, PackageX, Store, ReceiptText } from 'lucide-react-native';
 import { MotiView } from 'moti';
 import { theme } from '../../src/theme';
 
@@ -32,6 +32,24 @@ function SidebarDrawer({ onClose }: SidebarDrawerProps) {
       icon: Banknote,
       route: '/cash-management',
       description: 'Track income, expenses, and purchases'
+    },
+    {
+      title: 'Slow Stock Clearance',
+      icon: PackageX,
+      route: '/slow-stock',
+      description: 'Overstock and dead items'
+    },
+    {
+      title: 'Shop Recovery',
+      icon: Store,
+      route: '/shop-recovery',
+      description: 'Shops with no recent bill'
+    },
+    {
+      title: 'Small Bills',
+      icon: ReceiptText,
+      route: '/small-bills',
+      description: 'Bill size and falling bill values'
     }
   ];
 
@@ -77,7 +95,7 @@ function SidebarDrawer({ onClose }: SidebarDrawerProps) {
         </View>
 
         {/* Menu Items */}
-        <View style={styles.menuContainer}>
+        <ScrollView style={styles.menuContainer}>
           {menuItems.map((item, idx) => {
             const Icon = item.icon;
             return (
@@ -98,7 +116,7 @@ function SidebarDrawer({ onClose }: SidebarDrawerProps) {
               </TouchableOpacity>
             );
           })}
-        </View>
+        </ScrollView>
 
         {/* Footer */}
         <View style={styles.drawerFooter}>
