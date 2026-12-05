@@ -16,6 +16,7 @@ const filters = [
   { id: 'overstock', label: '📦 Overstock' },
   { id: 'dead', label: '🐢 Dead Stock' },
   { id: 'growing', label: '📈 Growing' },
+  { id: 'season', label: '🗓️ Season' },
 ];
 
 export default function ReorderScreen() {
@@ -48,6 +49,7 @@ export default function ReorderScreen() {
     case 'healthy': items = items.filter((c: any) => c.status === 'healthy'); break;
     case 'dead': items = items.filter((c: any) => c.status === 'dead'); break;
     case 'growing': items = items.filter((c: any) => c.growthRate > 10 && c.totalQty > 0); break;
+    case 'season': items = items.filter((c: any) => c.isSeason); break;
   }
   
   const classes = Array.from(new Set<string>(calculations.map((c: any) => c.itemClass).filter(Boolean))).sort();
