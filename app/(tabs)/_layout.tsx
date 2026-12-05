@@ -147,10 +147,13 @@ export default function TabLayout() {
           headerTitleStyle: { fontFamily: 'Inter_600SemiBold' },
           headerShadowVisible: false,
           headerLeft: () => (
+            // The touch area is the padding: hitSlop is clipped by the header on Android
             <TouchableOpacity
-              style={{ marginLeft: 16 }}
+              style={styles.menuButton}
               onPress={() => setIsSidebarOpen(true)}
-              activeOpacity={0.7}
+              activeOpacity={0.5}
+              accessibilityRole="button"
+              accessibilityLabel="Open menu"
             >
               <Menu color={theme.colors.text} size={24} />
             </TouchableOpacity>
@@ -226,6 +229,13 @@ export default function TabLayout() {
 }
 
 const styles = StyleSheet.create({
+  menuButton: {
+    width: 56,
+    height: 48,
+    marginLeft: 4,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
   backdrop: {
     ...StyleSheet.absoluteFillObject,
     zIndex: 999,
