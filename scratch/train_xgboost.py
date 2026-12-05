@@ -638,7 +638,13 @@ def train():
     by_month = {}
     for row in all_rows:
         needs_actual = row.get('actual_qty') is None
-        needs_baseline = store_baseline and row.get('baseline_qty') is None
+        needs_baseline = False
+        if store_baseline:
+            # Also refresh rows stored with an older baseline formula
+            m = row['prediction_month']
+            fresh = baseline_for(row['product_id'], row['route_id'], m, baseline_as_of(m, row.get('trained_at')))
+            stored = row.get('baseline_qty')
+            needs_baseline = stored is None or abs(float(stored) - fresh) > 0.001
         if needs_actual or needs_baseline:
             by_month.setdefault(row['prediction_month'], []).append(row)
 
