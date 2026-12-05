@@ -10,7 +10,7 @@ import KpiCard from '../../src/components/KpiCard';
 
 export default function DashboardScreen() {
   const {
-    kpis, salesTrend, loading, error, calculations, lastSynced, refresh,
+    kpis, salesTrend, loading, error, calculations, lastSynced, refresh, fastLoad,
     selectedSector, setSelectedSector, monthlyKPIs, modelInfo,
     topRevenueRoutes, topProfitRoutes, routeVisitForecasts, forecastAccuracy,
   } = useDashboardData();
@@ -66,7 +66,7 @@ export default function DashboardScreen() {
       <View style={styles.headerRow}>
         <View style={styles.syncContainer}>
           <View style={styles.syncBox}>
-            <Text style={styles.syncText}>Last synced: {lastSynced}</Text>
+            <Text style={styles.syncText}>Last synced: {lastSynced}{fastLoad ? ' ⚡' : ''}</Text>
           </View>
           <Text style={styles.modelText}>🤖 AI Model: {modelInfo?.lastTrainedMonth || 'N/A'}</Text>
         </View>

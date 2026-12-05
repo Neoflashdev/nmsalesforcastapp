@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { fetchAll, supabase } from '../services/supabase';
+import { loadLiveRows } from '../services/dataLoader';
 import { computeAll, applyOrderPlan } from '../services/calculations';
 import { loadModelDynamically, getModelInfo } from '../services/xgboostPredictor';
 import { buildHistory, evaluateForecasts, baselineMonthQty, AccuracySummary } from '../services/forecast';
@@ -145,6 +146,8 @@ interface DashboardData {
   sectorData: { sector: string; headers: any[]; details: any[] };
   /** Auto-filled net worth figures: always Pelmadulla, whatever sector is selected */
   netWorthAuto: Record<string, number>;
+  /** True when the large tables came from the SQL functions in 003 */
+  fastLoad: boolean;
   loading: boolean;
   error: string | null;
   refresh: () => Promise<void>;
@@ -297,6 +300,7 @@ export function DashboardDataProvider({ children }: { children: React.ReactNode 
   const [rawData, setRawData] = useState<any>(null);
   const [selectedSector, setSelectedSector] = useState<string>('Pelmadulla');
   const [loading, setLoading] = useState(true);
+  const [fastLoad, setFastLoad] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [orderItems, setOrderItems] = useState<OrderItem[]>([]);
   const [trackingOverrides, setTrackingOverrides] = useState<Record<string, any>>({});
@@ -382,16 +386,16 @@ export function DashboardDataProvider({ children }: { children: React.ReactNode 
       
       const [
         [
-          salesHeaders, salesDetails, products, stocks, customers, routes, returnDetails, trackingRecords,
+          headerLoad, detailLoad, products, stockLoad, customers, routes, returnDetails, trackingRecords,
           dbCashConfig, dbCashTransactions, forecastRows
         ],
         _modelLoaded
       ] = await Promise.all([
         Promise.all([
-          fetchAll('sales_header', 'id,date,grand_total,subtotal,total_discount,sector,route,bill_number,customer_id,payment_type', 1000, 'is_deleted=eq.false'),
-          fetchAll('sales_details', 'product_id,product_name,quantity,profit,total_price,sales_header_id,customer_id,route_id,unit_price,unit_cost', 1000, 'is_deleted=eq.false'),
+          loadLiveRows('sales_header'),
+          loadLiveRows('sales_details'),
           fetchAll('products', 'id,name,product_code,selling_price,cost_price,low_stock_qty,disable'),
-          fetchAll('stocks', 'product_id,product_name,quantity_balance,quantity_in,unit_cost,unit_price,batch_number,sector,grn_date,created_at', 1000, 'is_deleted=eq.false'),
+          loadLiveRows('stocks'),
           fetchAll('customers', 'id,name,customer_type'),
           fetchAll('routes', 'id,route_name,sector'),
           fetchAll('return_details', 'product_id,return_qty,total_return_value,created_at,sector'),
@@ -403,6 +407,10 @@ export function DashboardDataProvider({ children }: { children: React.ReactNode 
         ]),
         loadModelDynamically()
       ]);
+      const salesHeaders = headerLoad.rows;
+      const salesDetails = detailLoad.rows;
+      const stocks = stockLoad.rows;
+      setFastLoad(headerLoad.fast && detailLoad.fast && stockLoad.fast);
   
       const overridesMap: Record<string, any> = {};
       for (const rec of trackingRecords || []) {
@@ -1901,6 +1909,7 @@ export function DashboardDataProvider({ children }: { children: React.ReactNode 
     <DashboardDataContext.Provider value={{
       ...data,
       loading,
+      fastLoad,
       error,
       refresh: load,
       selectedSector,
