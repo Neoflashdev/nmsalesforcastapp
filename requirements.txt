@@ -1,4 +1,4 @@
-pandas
-numpy
-xgboost
-scikit-learn
+pandas>=2.2,<4
+numpy>=1.26,<3
+xgboost>=2.1,<4
+scikit-learn>=1.4,<2

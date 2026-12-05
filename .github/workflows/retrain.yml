@@ -2,8 +2,10 @@ name: Monthly AI Model Retraining
 
 on:
   schedule:
-    # Runs at 00:00 on the 1st of every month
+    # Runs at 00:00 UTC on the 1st of every month
     - cron: '0 0 1 * *'
+    # Weekly run only keeps the workflow from being auto-disabled (no training)
+    - cron: '30 1 * * 1'
   workflow_dispatch: # Allows manual triggering from the GitHub Actions tab
 
 env:
@@ -11,6 +13,7 @@ env:
 
 jobs:
   retrain-and-deploy:
+    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '0 0 1 * *'
     runs-on: ubuntu-latest
 
     steps:
@@ -33,3 +36,15 @@ jobs:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: |
           python scratch/train_xgboost.py
+
+  # GitHub disables scheduled workflows after 60 days without repository activity.
+  # Re-enabling through the API resets that timer.
+  keepalive:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Keep scheduled workflow enabled
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/retrain.yml/enable"

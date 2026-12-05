@@ -36,3 +36,24 @@ Date: 2026-06-11
 Decision: Historical Apportionment of Returns by Sales Share
 Reason: The database registers return details at the product level, whereas the demand forecasting model requires data at the (Product, Route) level. Apportioning returns equally would skew results on routes with low sales volume.
 Impact: Modified [train_xgboost.py](file:///e:/nmsalesforcastapp/scratch/train_xgboost.py) and [calculations.ts](file:///e:/nmsalesforcastapp/src/services/calculations.ts) to scale product returns proportionally by the route's gross sales share during feature calculation.
+
+---
+
+Date: 2026-12-05
+Decision: Supabase is the live POS database. Never modify users, stocks, salesman_targets, sales_header, sales_details, routes, return_details, products, customers. Ask before changing any other table. Schema changes are SQL files in supabase/sql/ that the user runs.
+Reason: User instruction.
+Impact: The app and scripts must work before any SQL file is run.
+
+---
+
+Date: 2026-12-05
+Decision: A product uses the AI forecast only if its WAPE beat a 12-week average baseline (stock-out days excluded) over its last 3 finished prediction months, with at least 2 months. Otherwise the baseline is used.
+Reason: Measure the model honestly.
+Impact: Logic lives in src/services/forecast.ts and scratch/forecast_eval.py (keep in sync). Past predictions 2026-07..10 were made one month ahead; their baseline uses the same as-of date.
+
+---
+
+Date: 2026-12-05
+Decision: Training forecasts the current month when run on day 1-7 (otherwise next month), trains only on complete months, Pelmadulla only, excluding deleted rows. A weekly keepalive job re-enables the scheduled workflow.
+Reason: Runs on the 1st were predicting a month too far ahead; GitHub disabled the schedule for inactivity.
+Impact: .github/workflows/retrain.yml, scratch/train_xgboost.py. `--dry-run` reads only.

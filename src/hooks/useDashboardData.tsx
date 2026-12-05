@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useEffect } from 'react';
 import { fetchAll, supabase } from '../services/supabase';
 import { computeAll } from '../services/calculations';
 import { loadModelDynamically, getModelInfo } from '../services/xgboostPredictor';
+import { buildHistory, evaluateForecasts, baselineMonthQty, AccuracySummary } from '../services/forecast';
 import * as FileSystem from 'expo-file-system/legacy';
 
 const SYNC_QUEUE_FILE = FileSystem.documentDirectory + 'pending_sync_queue.json';
@@ -137,6 +138,7 @@ interface DashboardData {
   routeVisitForecasts: any[];
   lastSynced: string;
   modelInfo: { lastTrainedMonth: string; trainedAt: string };
+  forecastAccuracy: AccuracySummary | null;
   loading: boolean;
   error: string | null;
   refresh: () => Promise<void>;
@@ -278,6 +280,7 @@ export function DashboardDataProvider({ children }: { children: React.ReactNode 
     routeVisitForecasts: [],
     lastSynced: '',
     modelInfo: { lastTrainedMonth: 'N/A', trainedAt: 'N/A' },
+    forecastAccuracy: null,
     creditCustomers: [],
     chequeCustomers: [],
     creditSummary: { totalValue: 0, count: 0, overdueValue: 0 },
@@ -372,21 +375,23 @@ export function DashboardDataProvider({ children }: { children: React.ReactNode 
       const [
         [
           salesHeaders, salesDetails, products, stocks, customers, routes, returnDetails, trackingRecords,
-          dbCashConfig, dbCashTransactions
+          dbCashConfig, dbCashTransactions, forecastRows
         ],
         _modelLoaded
       ] = await Promise.all([
         Promise.all([
           fetchAll('sales_header', 'id,date,grand_total,subtotal,total_discount,sector,route,bill_number,customer_id,payment_type', 1000, 'is_deleted=eq.false'),
-          fetchAll('sales_details', 'product_id,product_name,quantity,profit,total_price,sales_header_id,customer_id,route_id,unit_price,unit_cost'),
+          fetchAll('sales_details', 'product_id,product_name,quantity,profit,total_price,sales_header_id,customer_id,route_id,unit_price,unit_cost', 1000, 'is_deleted=eq.false'),
           fetchAll('products', 'id,name,product_code,selling_price,cost_price,low_stock_qty,disable'),
-          fetchAll('stocks', 'product_id,product_name,quantity_balance,unit_cost,unit_price,batch_number,sector,grn_date,created_at'),
+          fetchAll('stocks', 'product_id,product_name,quantity_balance,quantity_in,unit_cost,unit_price,batch_number,sector,grn_date,created_at', 1000, 'is_deleted=eq.false'),
           fetchAll('customers', 'id,name,customer_type,phone'),
           fetchAll('routes', 'id,route_name,sector'),
           fetchAll('return_details', 'product_id,return_qty,total_return_value,created_at,sector'),
           fetchAll('credit_cheque_tracking', 'bill_number,paid_amount,is_fully_paid,cheque_date,is_confirmed'),
           fetchAll('cash_config', '*'),
           fetchAll('cash_transactions', '*'),
+          // Accuracy is optional: the rest of the app must load without it
+          fetchAll('forecast_accuracy', '*').catch(() => []),
         ]),
         loadModelDynamically()
       ]);
@@ -555,7 +560,8 @@ export function DashboardDataProvider({ children }: { children: React.ReactNode 
         customers,
         routes,
         returnDetails,
-        trackingRecords
+        trackingRecords,
+        forecastRows
       });
 
       // Try to auto-sync offline queues
@@ -611,6 +617,30 @@ export function DashboardDataProvider({ children }: { children: React.ReactNode 
       );
 
       const calculations = result.calculations;
+
+      // --- Forecast method per product (AI only where it beat the 12-week average) ---
+      // Predictions are for Pelmadulla, so accuracy is always measured on Pelmadulla data.
+      const isPelmadulla = (x: any) => x.sector?.toLowerCase() === 'pelmadulla';
+      const history = buildHistory(
+        rawData.salesHeaders.filter(isPelmadulla),
+        rawData.salesDetails,
+        rawData.returnDetails.filter(isPelmadulla),
+        rawData.stocks.filter(isPelmadulla)
+      );
+      const todayStr = getLocalISODate();
+      const accuracy = evaluateForecasts(rawData.forecastRows || [], history, todayStr);
+      for (const c of calculations as any[]) {
+        const acc = accuracy.byProduct.get(c.productId);
+        const method = selectedSector !== 'Balangoda' && acc ? acc.method : 'Baseline';
+        const aiQty = accuracy.currentAi.get(c.productId) ?? c.aiForecastDemand;
+        const baselineQty = selectedSector === 'Balangoda' ? 0
+          : baselineMonthQty(history, c.productId, todayStr.substring(0, 7), todayStr);
+        c.forecastMethod = method;
+        c.forecastQty = Math.round(method === 'AI' ? aiQty : baselineQty);
+        c.forecastOrderQty = Math.max(0, c.forecastQty + c.safetyStock - c.currentStock);
+        c.aiWape = acc?.aiWape ?? null;
+        c.baselineWape = acc?.baselineWape ?? null;
+      }
       const totalRevenue = calculations.reduce((s, c) => s + c.revenue, 0);
       const urgentCount = calculations.filter((c: any) => c.status === 'urgent' || c.currentStock === 0).length;
       const lowStockCount = calculations.filter((c: any) => c.currentStock > 0 && c.currentStock <= c.lowStockQty).length;
@@ -1229,6 +1259,7 @@ export function DashboardDataProvider({ children }: { children: React.ReactNode 
         routeVisitForecasts,
         lastSynced: new Date().toLocaleString(),
         modelInfo: getModelInfo(),
+        forecastAccuracy: accuracy.summary,
         creditCustomers,
         chequeCustomers,
         creditSummary,

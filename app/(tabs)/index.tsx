@@ -5,12 +5,13 @@ import { theme } from '../../src/theme';
 import { MotiView } from 'moti';
 import { LineChart } from 'react-native-gifted-charts';
 import { RefreshCw } from 'lucide-react-native';
+import ForecastAccuracyCard from '../../src/components/ForecastAccuracyCard';
 
 export default function DashboardScreen() {
   const {
     kpis, salesTrend, loading, error, calculations, lastSynced, refresh,
     selectedSector, setSelectedSector, monthlyKPIs, modelInfo,
-    topRevenueRoutes, topProfitRoutes, routeVisitForecasts,
+    topRevenueRoutes, topProfitRoutes, routeVisitForecasts, forecastAccuracy,
   } = useDashboardData();
 
   if (loading) {
@@ -87,6 +88,8 @@ export default function DashboardScreen() {
           </TouchableOpacity>
         ))}
       </View>
+
+      <ForecastAccuracyCard summary={forecastAccuracy} trainedAt={modelInfo?.trainedAt} />
 
       {/* ══════════════════════════════════════
           SECTION 1: TODAY'S PULSE

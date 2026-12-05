@@ -42,3 +42,7 @@ yarn-error.*
 
 # MCP Config (contains secrets)
 mcp.json
+
+# test and python build output
+.test-build/
+__pycache__/

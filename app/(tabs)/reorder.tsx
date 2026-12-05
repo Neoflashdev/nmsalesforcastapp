@@ -108,7 +108,7 @@ export default function ReorderScreen() {
             <View style={styles.statBox}>
               <Text style={styles.statLabel}>Need Order</Text>
               <Text style={[styles.statValue, { color: item.orderQty > 50 ? theme.colors.red : item.orderQty > 20 ? theme.colors.yellow : theme.colors.green }]}>
-                {item.orderQty} <Text style={{ fontSize: 10, color: theme.colors.textSecondary, fontFamily: 'Inter_500Medium' }}>(AI: {item.aiOrderQty})</Text>
+                {item.orderQty} <Text style={{ fontSize: 10, color: theme.colors.textSecondary, fontFamily: 'Inter_500Medium' }}>({item.forecastMethod === 'AI' ? 'AI' : 'Avg'}: {item.forecastOrderQty})</Text>
               </Text>
             </View>
             <View style={styles.statBox}>
@@ -324,6 +324,9 @@ export default function ReorderScreen() {
                     ['Priority', selectedItem.priorityScore, 'rank'], 
                     ['Purchase Rec', selectedItem.purchaseRec, 'forecast+safety-stock'],
                     ['AI Purchase Rec', selectedItem.aiPurchaseRec, 'AI forecast+safety'],
+                    ['Best Forecast', selectedItem.forecastQty, selectedItem.forecastMethod === 'AI' ? 'method: AI' : 'method: 12-wk avg'],
+                    ['AI Error', selectedItem.aiWape === null ? 'N/A' : Math.round(selectedItem.aiWape)+'%', 'WAPE, last 3 months'],
+                    ['Avg Error', selectedItem.baselineWape === null ? 'N/A' : Math.round(selectedItem.baselineWape)+'%', 'WAPE, last 3 months'],
                     ['Confidence', selectedItem.confidenceLevel, selectedItem.confidenceLevel === 'High' ? '🟢 High' : selectedItem.confidenceLevel === 'Medium' ? '🟡 Medium' : '⚪ Low'],
                     ['Stockout Date', selectedItem.stockoutDate || 'N/A', selectedItem.stockCoverage !== 999 ? Math.round(selectedItem.stockCoverage)+'d left' : 'Infinite'],
                     ['Lost Sales Est', selectedItem.lostSalesEstimate > 0 ? '~'+selectedItem.lostSalesEstimate : '0', selectedItem.lostSalesEstimate > 0 ? '🚨 Est. missed units' : 'OK'],

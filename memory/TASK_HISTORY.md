@@ -107,3 +107,16 @@ Files Created:
 Files Modified:
 None
 Important Notes: Confirmed that client payload size dropped from 5MB+ to ~200KB.
+
+---
+
+Date: 2026-12-05
+Task: Phase 1 - retraining pipeline fix and honest accuracy measurement
+Summary: Fixed actuals backfill (partial upsert was rejected and errors swallowed; 1000-row limit), all missing months now filled, baseline and WAPE added, app shows accuracy, method per product and a stale-model banner (> 40 days).
+Files Created:
+- scratch/forecast_eval.py, src/services/forecast.ts, src/components/ForecastAccuracyCard.tsx, supabase/sql/001_forecast_baseline.sql, tests/
+Files Modified:
+- .github/workflows/retrain.yml, requirements.txt, scratch/train_xgboost.py, src/hooks/useDashboardData.tsx, app/(tabs)/index.tsx, app/(tabs)/reorder.tsx, package.json, .gitignore
+Important Notes: Not yet tested on a phone. User must push, merge to main, enable the workflow and run it. Security issue (service_role key in a public repo) is deferred by the user.
+
+Phase 1 measurement (2026-12-05, months 2026-07..10, read-only): AI WAPE 75%, 12-week baseline 121% (99% if stock-out days are counted). The stock-out exclusion makes the baseline over-forecast; revisit in Phase 2.

@@ -2,20 +2,25 @@ import urllib.request
 import json
 import math
 import os
+import sys
 from datetime import datetime, timedelta
 import pandas as pd
 import numpy as np
 import xgboost as xgb
+import forecast_eval as fe
 from sklearn.model_selection import train_test_split
 from sklearn.metrics import mean_squared_error, r2_score
 
 # Supabase Credentials
-import os
 SUPABASE_URL = os.environ.get('SUPABASE_URL', 'https://fnelwyjugldtwtokjysj.supabase.co')
 SERVICE_ROLE_KEY = os.environ.get('SUPABASE_SERVICE_ROLE_KEY')
 
 if not SERVICE_ROLE_KEY:
     raise ValueError("Error: SUPABASE_SERVICE_ROLE_KEY environment variable is not set. Please set it before running the script.")
+
+# --dry-run: read and compute only. No database writes, uploads or local model changes.
+DRY_RUN = '--dry-run' in sys.argv
+SECTOR = os.environ.get('FORECAST_SECTOR', 'Pelmadulla')
 
 def fetch_all(table, columns='*', filter_str=None):
     all_data = []
@@ -25,6 +30,7 @@ def fetch_all(table, columns='*', filter_str=None):
         url = f"{SUPABASE_URL}/rest/v1/{table}?select={columns}"
         if filter_str:
             url += f"&{filter_str}"
+        url += "&order=id"  # stable pagination
         
         req = urllib.request.Request(url)
         req.add_header('apikey', SERVICE_ROLE_KEY)
@@ -50,9 +56,11 @@ def fetch_all(table, columns='*', filter_str=None):
 
 def train():
     # 1. Fetch tables
-    headers_raw = fetch_all('sales_header', 'id,date,created_at,sector,route,is_deleted')
-    details_raw = fetch_all('sales_details', 'product_id,product_name,quantity,profit,total_price,sales_header_id,customer_id,route_id')
-    returns_raw = fetch_all('return_details', 'product_id,return_qty,total_return_value,created_at,sector')
+    sector_filter = f"sector=ilike.{SECTOR}"
+    headers_raw = fetch_all('sales_header', 'id,date,created_at,sector,route,is_deleted', sector_filter)
+    details_raw = fetch_all('sales_details', 'product_id,product_name,quantity,profit,total_price,sales_header_id,customer_id,route_id', 'is_deleted=not.is.true')
+    returns_raw = fetch_all('return_details', 'product_id,return_qty,total_return_value,created_at,sector', sector_filter)
+    stocks_raw = fetch_all('stocks', 'product_id,quantity_in,grn_date,created_at', f"{sector_filter}&is_deleted=not.is.true")
     products_raw = fetch_all('products', 'id,name,selling_price,cost_price')
     routes_raw = fetch_all('routes', 'id,route_name,sector')
     
@@ -66,7 +74,7 @@ def train():
     # Filter out deleted sales headers
     # Ensure is_deleted column exists, convert to bool
     if 'is_deleted' in df_headers.columns:
-        df_headers = df_headers[df_headers['is_deleted'] == False]
+        df_headers = df_headers[df_headers['is_deleted'] != True]
     
     # Preprocess Datetimes
     df_headers['date_parsed'] = pd.to_datetime(df_headers['date'].fillna(df_headers['created_at']), utc=True).dt.tz_localize(None)
@@ -94,7 +102,13 @@ def train():
     # We need at least 3-4 months of history to compute lags and averages.
     # Let's generate target months from 4 months after min_date to max_date
     start_train_month = min_date + pd.DateOffset(months=4)
-    target_months = pd.date_range(start=start_train_month, end=max_date, freq='MS') # Month start dates
+    today_dt = datetime.now()
+    current_month_start = pd.Timestamp(today_dt.year, today_dt.month, 1)
+    # Run on the 1st-7th: forecast the month that just started. Later: forecast next month.
+    pred_start = current_month_start if today_dt.day <= 7 else current_month_start + pd.DateOffset(months=1)
+    as_of = min(pd.Timestamp(today_dt), pred_start)
+    # Only complete months can be training targets
+    target_months = pd.date_range(start=start_train_month, end=current_month_start - pd.DateOffset(days=1), freq='MS')
     
     dataset = []
     
@@ -104,7 +118,7 @@ def train():
     
     for cutoff_date in target_months:
         target_month_str = cutoff_date.strftime('%Y-%m')
-        next_month_end = cutoff_date + pd.DateOffset(months=1) - pd.DateOffset(days=1)
+        next_cutoff = cutoff_date + pd.DateOffset(months=1)
         print(f"Generating training features for cutoff: {cutoff_date.strftime('%Y-%m-%d')} (predicting {target_month_str})...")
         
         # Filter history (strictly before cutoff_date)
@@ -116,8 +130,8 @@ def train():
             continue
             
         # Target month data (month M)
-        target_details = df_details[(df_details['date_parsed'] >= cutoff_date) & (df_details['date_parsed'] <= next_month_end)]
-        target_returns = df_returns[(df_returns['date_parsed'] >= cutoff_date) & (df_returns['date_parsed'] <= next_month_end)]
+        target_details = df_details[(df_details['date_parsed'] >= cutoff_date) & (df_details['date_parsed'] < next_cutoff)]
+        target_returns = df_returns[(df_returns['date_parsed'] >= cutoff_date) & (df_returns['date_parsed'] < next_cutoff)]
         
         # We model at the (Product, Route) level
         # Active product-route pairs prior to cutoff
@@ -412,9 +426,13 @@ def train():
         }
     }
     
+    if DRY_RUN:
+        import tempfile
     # Write model.json and model_metadata.json to src/services/
     # Use relative paths so this works on both Windows (local) and Linux (GitHub Actions)
     out_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'src', 'services')
+    if DRY_RUN:
+        out_dir = tempfile.mkdtemp()
     os.makedirs(out_dir, exist_ok=True)
     
     with open(os.path.join(out_dir, 'model.json'), 'w') as f:
@@ -497,7 +515,7 @@ def train():
             "python_raw_prediction": float(preds[i])
         })
         
-    scratch_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)))
+    scratch_dir = out_dir if DRY_RUN else os.path.dirname(os.path.abspath(__file__))
     os.makedirs(scratch_dir, exist_ok=True)
     with open(os.path.join(scratch_dir, 'test_samples.json'), 'w') as f:
         json.dump(outputs, f, indent=2)
@@ -505,6 +523,9 @@ def train():
 
     # Upload files to Supabase Storage Bucket 'ai-models'
     def upload_file(local_path, remote_name):
+        if DRY_RUN:
+            print(f"[dry-run] would upload {remote_name}")
+            return
         url = f"{SUPABASE_URL}/storage/v1/object/ai-models/{remote_name}"
         try:
             with open(local_path, 'rb') as f_in:
@@ -521,6 +542,7 @@ def train():
                 print(f"Successfully uploaded {remote_name} to Supabase Storage (Status: {response.getcode()})")
         except Exception as upload_err:
             print(f"Failed to upload {remote_name} to Supabase Storage: {upload_err}")
+            raise
 
     print("Uploading models to Supabase Storage bucket 'ai-models'...")
     upload_file(os.path.join(out_dir, 'model.json'), 'model.json')
@@ -531,124 +553,164 @@ def train():
     # ─────────────────────────────────────────────────────────
 
     def supabase_upsert(table, records):
-        """Upsert a list of dicts into a Supabase table via REST API."""
+        """Upsert a list of dicts (all with the same keys). Fails the run on error."""
         if not records:
             return
-        url = f"{SUPABASE_URL}/rest/v1/{table}"
-        payload = json.dumps(records).encode('utf-8')
-        req = urllib.request.Request(url, data=payload, method='POST')
+        if DRY_RUN:
+            print(f"  [dry-run] would write {len(records)} rows to '{table}'")
+            return
+        for i in range(0, len(records), 200):
+            batch = records[i:i + 200]
+            req = urllib.request.Request(f"{SUPABASE_URL}/rest/v1/{table}", data=json.dumps(batch).encode('utf-8'), method='POST')
+            req.add_header('apikey', SERVICE_ROLE_KEY)
+            req.add_header('Authorization', f"Bearer {SERVICE_ROLE_KEY}")
+            req.add_header('Content-Type', 'application/json')
+            req.add_header('Prefer', 'resolution=merge-duplicates,return=minimal')
+            try:
+                with urllib.request.urlopen(req):
+                    pass
+            except urllib.error.HTTPError as e:
+                raise RuntimeError(f"Upsert error for '{table}': {e.code} {e.read().decode('utf-8')}")
+        print(f"  Wrote {len(records)} rows to '{table}'")
+
+    def has_baseline_columns():
+        req = urllib.request.Request(f"{SUPABASE_URL}/rest/v1/forecast_accuracy?select=baseline_qty,baseline_mae&limit=1")
         req.add_header('apikey', SERVICE_ROLE_KEY)
         req.add_header('Authorization', f"Bearer {SERVICE_ROLE_KEY}")
-        req.add_header('Content-Type', 'application/json')
-        req.add_header('Prefer', 'resolution=merge-duplicates,return=minimal')
         try:
-            with urllib.request.urlopen(req) as resp:
-                print(f"  Upserted {len(records)} rows to '{table}' (Status: {resp.getcode()})")
+            with urllib.request.urlopen(req):
+                return True
         except urllib.error.HTTPError as e:
-            print(f"  Upsert error for '{table}': {e.code} {e.read().decode('utf-8')}")
+            if e.code == 400:
+                print("  NOTE: baseline columns missing. Run supabase/sql/001_forecast_baseline.sql to store them.")
+                return False
+            raise
 
-    def supabase_patch(table, match_field, match_value, update_dict):
-        """PATCH (update) rows in a Supabase table that match a condition."""
-        url = f"{SUPABASE_URL}/rest/v1/{table}?{match_field}=eq.{match_value}"
-        payload = json.dumps(update_dict).encode('utf-8')
-        req = urllib.request.Request(url, data=payload, method='PATCH')
-        req.add_header('apikey', SERVICE_ROLE_KEY)
-        req.add_header('Authorization', f"Bearer {SERVICE_ROLE_KEY}")
-        req.add_header('Content-Type', 'application/json')
-        req.add_header('Prefer', 'return=minimal')
-        try:
-            with urllib.request.urlopen(req) as resp:
-                print(f"  Patched rows where {match_field}={match_value} in '{table}' (Status: {resp.getcode()})")
-        except urllib.error.HTTPError as e:
-            print(f"  Patch error for '{table}': {e.code} {e.read().decode('utf-8')}")
+    # ── Daily sales / receipts / returns, used by the baseline and the actuals ──
+    sold_daily = fe.build_daily((r.product_id, r.date_parsed.date(), r.quantity) for r in df_details.itertuples())
+    received_daily = fe.build_daily(
+        (r['product_id'], pd.to_datetime(r['grn_date'] or r['created_at'], utc=True).date(), r['quantity_in'])
+        for r in stocks_raw)
+    first_sale_date = min_date.date()
 
-    def supabase_select(table, filter_str):
-        """SELECT rows from a Supabase table matching a filter."""
-        url = f"{SUPABASE_URL}/rest/v1/{table}?{filter_str}&select=*"
-        req = urllib.request.Request(url)
-        req.add_header('apikey', SERVICE_ROLE_KEY)
-        req.add_header('Authorization', f"Bearer {SERVICE_ROLE_KEY}")
-        try:
-            with urllib.request.urlopen(req) as resp:
-                return json.loads(resp.read().decode('utf-8'))
-        except Exception as e:
-            print(f"  Select error for '{table}': {e}")
-            return []
+    def window_stats(start_date, end_date):
+        """Sales per pair / product and returns per product in [start_date, end_date)."""
+        lo, hi = pd.Timestamp(start_date), pd.Timestamp(end_date)
+        det = df_details[(df_details['date_parsed'] >= lo) & (df_details['date_parsed'] < hi)]
+        ret = df_returns[(df_returns['date_parsed'] >= lo) & (df_returns['date_parsed'] < hi)]
+        return (det.groupby(['product_id', 'route_id'], dropna=False)['quantity'].sum().to_dict(),
+                det.groupby('product_id')['quantity'].sum().to_dict(),
+                ret.groupby('product_id')['return_qty'].sum().to_dict())
 
-    # ── STEP 1: Fill in LAST month's actual sales ──────────────
-    # Training always runs on the 1st of the month.
-    # So today = July 1 → last month = June → prediction_month = '2026-06'
-    today_dt = datetime.now()
-    last_month_dt = today_dt.replace(day=1) - timedelta(days=1)  # Last day of previous month
-    last_month_str = last_month_dt.strftime('%Y-%m')
-    print(f"\n-- Step 1: Filling actuals for prediction_month = {last_month_str} --")
+    def net_pair_qty(stats, pid, rid):
+        pair_map, prod_map, ret_map = stats
+        gross = pair_map.get((pid, rid), 0)
+        total = prod_map.get(pid, 0)
+        share = gross / total * ret_map.get(pid, 0) if total > 0 else 0
+        return max(0, gross - share)
 
-    # Fetch existing forecast rows for last month
-    existing_rows = supabase_select('forecast_accuracy', f'prediction_month=eq.{last_month_str}')
-    print(f"  Found {len(existing_rows)} existing prediction rows for {last_month_str}")
+    stats_cache = {}
+    def baseline_for(pid, rid, month, base_as_of):
+        """Expected qty in `month` from the 12 weeks before base_as_of, ignoring stock-out days."""
+        start_date, days = fe.product_available_days(pid, sold_daily, received_daily, base_as_of, first_sale_date)
+        if days <= 0:
+            return 0.0
+        key = (start_date, base_as_of)
+        if key not in stats_cache:
+            stats_cache[key] = window_stats(start_date, base_as_of)
+        m_start = fe.month_start(month)
+        month_days = (fe.next_month_start(m_start) - m_start).days
+        return net_pair_qty(stats_cache[key], pid, rid) / days * month_days
 
-    if existing_rows:
-        # Build actual sales map from real sales data for last month
-        lm_start = pd.Timestamp(last_month_dt.replace(day=1))
-        lm_end   = pd.Timestamp(last_month_dt)
-        lm_details = df_details[
-            (df_details['date_parsed'] >= lm_start) &
-            (df_details['date_parsed'] <= lm_end)
-        ]
-        lm_returns = df_returns[
-            (df_returns['date_parsed'] >= lm_start) &
-            (df_returns['date_parsed'] <= lm_end)
-        ]
-        lm_sales_map = lm_details.groupby(['product_id', 'route_id'])['quantity'].sum().to_dict()
-        lm_returns_map = lm_returns.groupby('product_id')['return_qty'].sum().to_dict()
-        lm_prod_sales = lm_details.groupby('product_id')['quantity'].sum().to_dict()
+    def baseline_as_of(month, trained_at):
+        """Baseline may only use data the AI prediction also had."""
+        d = fe.month_start(month)
+        if trained_at:
+            d = min(d, pd.to_datetime(trained_at).date())
+        return d
 
+    store_baseline = has_baseline_columns()
+
+    # ── STEP 1: fill actuals for EVERY finished month that is still missing them ──
+    print("\n-- Step 1: Filling missing actuals --")
+    current_month_str = current_month_start.strftime('%Y-%m')
+    all_rows = fetch_all('forecast_accuracy', '*', f'prediction_month=lt.{current_month_str}')
+    by_month = {}
+    for row in all_rows:
+        needs_actual = row.get('actual_qty') is None
+        needs_baseline = store_baseline and row.get('baseline_qty') is None
+        if needs_actual or needs_baseline:
+            by_month.setdefault(row['prediction_month'], []).append(row)
+
+    for month in sorted(by_month):
+        m_start = fe.month_start(month)
+        stats = window_stats(m_start, fe.next_month_start(m_start))
         updates = []
-        for row in existing_rows:
-            pid  = row.get('product_id')
-            rid  = row.get('route_id')
-            pred = float(row.get('predicted_qty') or 0)
-
-            gross = lm_sales_map.get((pid, rid), 0)
-            prod_ret = lm_returns_map.get(pid, 0)
-            prod_tot = lm_prod_sales.get(pid, 0)
-            ret_share = (gross / prod_tot * prod_ret) if prod_tot > 0 else 0
-            actual = max(0, gross - ret_share)
-
-            mae  = round(abs(pred - actual), 4)
-            mape = round((abs(pred - actual) / actual * 100) if actual > 0 else 0.0, 4)
-
-            updates.append({
-                'id': row['id'],
-                'actual_qty': round(actual, 4),
-                'mae': mae,
-                'mape': mape
-            })
-
-        # Upsert updates (merge on id)
-        print(f"  Updating {len(updates)} rows with actual sales data...")
+        for row in by_month[month]:
+            pid, rid = row['product_id'], row['route_id']
+            pred = float(row['predicted_qty'] or 0)
+            actual = net_pair_qty(stats, pid, rid)
+            update = {k: row[k] for k in ('id', 'product_id', 'route_id', 'prediction_month', 'predicted_qty')}
+            update['actual_qty'] = round(actual, 4)
+            update['mae'] = round(abs(pred - actual), 4)
+            update['mape'] = round(abs(pred - actual) / actual * 100 if actual > 0 else 0.0, 4)
+            if store_baseline:
+                base = baseline_for(pid, rid, month, baseline_as_of(month, row.get('trained_at')))
+                update['baseline_qty'] = round(base, 4)
+                update['baseline_mae'] = round(abs(base - actual), 4)
+            updates.append(update)
+        print(f"  {month}: {len(updates)} rows")
         supabase_upsert('forecast_accuracy', updates)
-        avg_mape = round(sum(u['mape'] for u in updates) / len(updates), 2) if updates else 0
-        print(f"  Average MAPE for {last_month_str}: {avg_mape}%")
-    else:
-        print(f"  No existing predictions found for {last_month_str} - skipping actuals update.")
+    if not by_month:
+        print("  Nothing to fill.")
 
-    # ── STEP 2: Write NEXT month's predictions ──────────────
-    # Next month from today: July 1 training → predicting August
-    if today_dt.month == 12:
-        next_month_dt = today_dt.replace(year=today_dt.year + 1, month=1, day=1)
-    else:
-        next_month_dt = today_dt.replace(month=today_dt.month + 1, day=1)
+    # ── STEP 1b: WAPE report, AI vs baseline, at product-month level ──
+    report_rows = fetch_all('forecast_accuracy', '*', f'prediction_month=lt.{current_month_str}')
+    grouped = {}
+    for row in report_rows:
+        g = grouped.setdefault((row['product_id'], row['prediction_month']), {'ai': 0.0, 'base': 0.0})
+        month = row['prediction_month']
+        g['ai'] += float(row['predicted_qty'] or 0)
+        g['base'] += baseline_for(row['product_id'], row['route_id'], month, baseline_as_of(month, row.get('trained_at')))
+    month_stats = {}
+    per_product, ai_all, base_all = {}, [], []
+    for (pid, month), g in grouped.items():
+        if month not in month_stats:
+            m_start = fe.month_start(month)
+            month_stats[month] = window_stats(m_start, fe.next_month_start(m_start))
+        _, prod_map, ret_map = month_stats[month]
+        actual = max(0, prod_map.get(pid, 0) - ret_map.get(pid, 0))
+        ai_all.append((g['ai'], actual))
+        base_all.append((g['base'], actual))
+        p = per_product.setdefault(pid, {'ai': [], 'base': []})
+        p['ai'].append((g['ai'], actual))
+        p['base'].append((g['base'], actual))
+
+    def pct(v):
+        return 'n/a' if v is None else f"{v:.1f}%"
+
+    ai_wins = sum(1 for p in per_product.values()
+                  if sum(abs(f - a) for f, a in p['ai']) < sum(abs(f - a) for f, a in p['base']))
+    print(f"\n-- Accuracy over months {sorted(month_stats)} --")
+    print(f"  Overall WAPE: AI {pct(fe.wape(ai_all))} | baseline {pct(fe.wape(base_all))}")
+    print(f"  AI beats baseline on {ai_wins} of {len(per_product)} products")
+    print("  Per product (product_id, AI WAPE, baseline WAPE):")
+    for pid, p in sorted(per_product.items(), key=lambda kv: -sum(a for _, a in kv[1]['ai'])):
+        print(f"    {pid}  {pct(fe.wape(p['ai']))}  {pct(fe.wape(p['base']))}")
+
+    # ── STEP 2: Write predictions for the forecast month ──
+    next_month_dt = pred_start.to_pydatetime()
     next_month_str = next_month_dt.strftime('%Y-%m')
-    print(f"\n-- Step 2: Writing predictions for next month = {next_month_str} --")
+    print(f"\n-- Step 2: Writing predictions for {next_month_str} --")
 
     # Get all active product-route pairs from last 90 days of data
-    recent_cutoff = pd.Timestamp(today_dt) - pd.DateOffset(days=90)
-    recent_pairs = df_details[df_details['date_parsed'] >= recent_cutoff][['product_id', 'route_id']].drop_duplicates()
+    df_hist = df_details[df_details['date_parsed'] < as_of]
+    recent_cutoff = as_of - pd.DateOffset(days=90)
+    recent_pairs = df_hist[df_hist['date_parsed'] >= recent_cutoff][['product_id', 'route_id']].drop_duplicates()
     print(f"  Generating predictions for {len(recent_pairs)} active product-route pairs...")
 
     # Build features for next month prediction (same feature engineering as training)
-    total_days_pred = max(1, math.ceil((pd.Timestamp(today_dt) - min_date).total_seconds() / (24 * 3600)))
+    total_days_pred = max(1, math.ceil((as_of - min_date).total_seconds() / (24 * 3600)))
     total_months_pred = max(1, math.ceil(total_days_pred / 30))
 
     pred_month_val = next_month_dt.month
@@ -662,14 +724,14 @@ def train():
         pid = prow['product_id']
         rid = prow['route_id']
 
-        pair_details = df_details[
-            (df_details['product_id'] == pid) &
-            (df_details['route_id'] == rid)
+        pair_details = df_hist[
+            (df_hist['product_id'] == pid) &
+            (df_hist['route_id'] == rid)
         ]
         if len(pair_details) == 0:
             continue
 
-        cutoff_now = pd.Timestamp(today_dt)
+        cutoff_now = as_of
         last_7d  = cutoff_now - timedelta(days=7)
         last_30d = cutoff_now - timedelta(days=30)
         last_90d = cutoff_now - timedelta(days=90)
@@ -681,7 +743,7 @@ def train():
         # Monthly map for this pair
         all_months_pred = []
         curr_m = datetime(min_date.year, min_date.month, 1)
-        while curr_m < today_dt:
+        while curr_m < as_of:
             all_months_pred.append(curr_m.strftime('%Y-%m'))
             curr_m = (curr_m.replace(day=28) + timedelta(days=4)).replace(day=1)
         monthly_map_pred = {m: 0.0 for m in all_months_pred}
@@ -695,7 +757,7 @@ def train():
         prod_ret   = full_prod_returns.get(pid, 0)
         overall_avg_monthly_pred = max(0, prod_gross - prod_ret) / total_months_pred
 
-        route_all = df_details[df_details['route_id'] == rid]
+        route_all = df_hist[df_hist['route_id'] == rid]
         route_totals = route_all.groupby('product_id').agg(total=('quantity','sum'), visits=('quantity','count'))
         route_avg_all_pred = (route_totals['total'] / route_totals['visits']).mean() if len(route_totals) > 0 else 0
         visits_pred = len(pair_details)
@@ -747,12 +809,21 @@ def train():
             'trained_at':       trained_at_str,
         })
 
-    print(f"  Inserting {len(prediction_records)} prediction rows for {next_month_str}...")
-    # Insert in batches of 200 to stay within API limits
-    batch_size = 200
-    for i in range(0, len(prediction_records), batch_size):
-        supabase_upsert('forecast_accuracy', prediction_records[i:i+batch_size])
-    print(f"  Done. Predictions for {next_month_str} are now stored in forecast_accuracy.")
+    # Re-running the same month updates the existing rows instead of failing on the unique index
+    existing = fetch_all('forecast_accuracy', 'id,product_id,route_id', f'prediction_month=eq.{next_month_str}')
+    existing_ids = {(r['product_id'], r['route_id']): r['id'] for r in existing}
+    new_rows, old_rows = [], []
+    for rec in prediction_records:
+        if store_baseline:
+            rec['baseline_qty'] = round(baseline_for(rec['product_id'], rec['route_id'], next_month_str, as_of.date()), 4)
+        row_id = existing_ids.get((rec['product_id'], rec['route_id']))
+        if row_id:
+            old_rows.append({'id': row_id, **rec})
+        else:
+            new_rows.append(rec)
+    supabase_upsert('forecast_accuracy', new_rows)
+    supabase_upsert('forecast_accuracy', old_rows)
+    print(f"  Done. {len(new_rows)} new and {len(old_rows)} updated predictions for {next_month_str}.")
 
     print("\n[SUCCESS] Training complete. Model uploaded. Forecast accuracy records written.")
 
