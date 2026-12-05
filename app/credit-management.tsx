@@ -15,6 +15,7 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useDashboardData, SupplierCredit, SupplierCheque } from '../src/hooks/useDashboardData';
+import { useCustomerPhones } from '../src/hooks/useCustomerPhones';
 import { theme } from '../src/theme';
 import { MotiView } from 'moti';
 import {
@@ -270,6 +271,7 @@ export default function CreditManagementScreen() {
     updateSupplierCheques,
     addCashTransaction,
   } = useDashboardData();
+  const customerPhones = useCustomerPhones();
 
   // Segment state: Customers vs Suppliers
   const [userCategory, setUserCategory] = useState<'Customers' | 'Suppliers'>('Customers');
@@ -1061,10 +1063,10 @@ export default function CreditManagementScreen() {
                       <MapPin size={12} color={theme.colors.textSecondary} />
                       <Text style={styles.routeName}>{item.routeName}</Text>
                     </View>
-                    {item.customerPhone ? (
+                    {customerPhones[item.customerId] ? (
                       <View style={styles.phoneRow}>
                         <Phone size={12} color={theme.colors.textSecondary} />
-                        <Text style={styles.phoneText}>{item.customerPhone}</Text>
+                        <Text style={styles.phoneText}>{customerPhones[item.customerId]}</Text>
                       </View>
                     ) : null}
                   </View>

@@ -392,7 +392,7 @@ export function DashboardDataProvider({ children }: { children: React.ReactNode 
           fetchAll('sales_details', 'product_id,product_name,quantity,profit,total_price,sales_header_id,customer_id,route_id,unit_price,unit_cost', 1000, 'is_deleted=eq.false'),
           fetchAll('products', 'id,name,product_code,selling_price,cost_price,low_stock_qty,disable'),
           fetchAll('stocks', 'product_id,product_name,quantity_balance,quantity_in,unit_cost,unit_price,batch_number,sector,grn_date,created_at', 1000, 'is_deleted=eq.false'),
-          fetchAll('customers', 'id,name,customer_type,phone'),
+          fetchAll('customers', 'id,name,customer_type'),
           fetchAll('routes', 'id,route_name,sector'),
           fetchAll('return_details', 'product_id,return_qty,total_return_value,created_at,sector'),
           fetchAll('credit_cheque_tracking', 'bill_number,paid_amount,is_fully_paid,cheque_date,is_confirmed'),
@@ -1030,7 +1030,6 @@ export function DashboardDataProvider({ children }: { children: React.ReactNode 
       const creditCustomerMap = new Map<string, {
         customerId: string;
         customerName: string;
-        customerPhone?: string;
         routeName: string;
         totalValue: number;
         originalValue: number;
@@ -1048,7 +1047,6 @@ export function DashboardDataProvider({ children }: { children: React.ReactNode 
       const chequeCustomerMap = new Map<string, {
         customerId: string;
         customerName: string;
-        customerPhone?: string;
         routeName: string;
         totalValue: number;
         bills: Array<{
@@ -1070,7 +1068,6 @@ export function DashboardDataProvider({ children }: { children: React.ReactNode 
 
           const custObj = rawData.customers.find((c: any) => c.id === cid);
           const custName = custObj ? custObj.name : (h.customer_name || 'Unknown Customer');
-          const custPhone = custObj ? custObj.phone : '';
           const routeName = h.route || 'Unknown Route';
           const billVal = h.grand_total || 0;
           const billNum = h.bill_number || 'N/A';
@@ -1092,7 +1089,6 @@ export function DashboardDataProvider({ children }: { children: React.ReactNode 
               creditCustomerMap.set(cid, {
                 customerId: cid,
                 customerName: custName,
-                customerPhone: custPhone,
                 routeName: routeName,
                 totalValue: 0,
                 originalValue: 0,
@@ -1121,7 +1117,6 @@ export function DashboardDataProvider({ children }: { children: React.ReactNode 
               chequeCustomerMap.set(cid, {
                 customerId: cid,
                 customerName: custName,
-                customerPhone: custPhone,
                 routeName: routeName,
                 totalValue: 0,
                 bills: []
