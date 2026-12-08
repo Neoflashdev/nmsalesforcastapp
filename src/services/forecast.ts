@@ -8,6 +8,9 @@ export const MAX_STOCKOUT_UPLIFT = 1.25;
 export const RECENT_MONTHS = 3;
 export const MIN_COMPARED_MONTHS = 2;
 export const MODEL_STALE_DAYS = 40;
+// Working-day method: a day is worked when the sector made at least this many bills
+export const MIN_BILLS_WORKING_DAY = 3;
+export const MIN_AVAILABLE_WORKING_DAYS = 10;
 
 export type ForecastMethod = 'AI' | 'Baseline';
 
@@ -50,13 +53,19 @@ function sumRange(days: Map<number, number> | undefined, start: number, end: num
 /** Inputs must already be limited to one sector and exclude deleted rows. */
 export function buildHistory(headers: any[], details: any[], returns: any[], stocks: any[]) {
   const headerDay = new Map<string, number>();
+  const dayBills = new Map<number, Set<string>>();
   let firstDay = Infinity;
   for (const h of headers) {
     const date = h.date || h.created_at;
     if (!date) continue;
     const day = toDay(date);
     headerDay.set(h.id, day);
+    let bills = dayBills.get(day);
+    if (!bills) dayBills.set(day, (bills = new Set()));
+    bills.add(h.id);
   }
+  const workingDays = new Set<number>();
+  dayBills.forEach((bills, day) => { if (bills.size >= MIN_BILLS_WORKING_DAY) workingDays.add(day); });
   const sold: Daily = new Map();
   for (const d of details) {
     const day = headerDay.get(d.sales_header_id);
@@ -73,20 +82,33 @@ export function buildHistory(headers: any[], details: any[], returns: any[], sto
     const date = s.grn_date || s.created_at;
     if (date) addDaily(received, s.product_id, toDay(date), s.quantity_in || 0);
   }
-  return { sold, returned, received, firstDay };
+  return { sold, returned, received, firstDay, workingDays, billedDays: new Set(dayBills.keys()) };
 }
 
 export type History = ReturnType<typeof buildHistory>;
 
-/** Days in [start, end) on which the product could be sold (not stocked out). */
-function availableDays(received: Map<number, number> | undefined, sold: Map<number, number> | undefined, start: number, end: number) {
-  if (!received) return end - start; // no stock records: cannot tell
+/**
+ * Days in [start, end) on which the product could be sold (not stocked out).
+ * `counts` limits which days are counted; the stock is replayed over every day.
+ */
+function availableDays(
+  received: Map<number, number> | undefined,
+  sold: Map<number, number> | undefined,
+  start: number,
+  end: number,
+  counts: (day: number) => boolean = () => true
+) {
+  if (!received) { // no stock records: cannot tell
+    let all = 0;
+    for (let day = start; day < end; day++) if (counts(day)) all++;
+    return all;
+  }
   let stock = sumRange(received, -Infinity, start) - sumRange(sold, -Infinity, start);
   let count = 0;
   for (let day = start; day < end; day++) {
     stock += received.get(day) || 0;
     const soldToday = sold?.get(day) || 0;
-    if (stock > 0 || soldToday > 0) count++;
+    if ((stock > 0 || soldToday > 0) && counts(day)) count++;
     stock -= soldToday;
   }
   return count;
@@ -104,7 +126,7 @@ function rateBetween(h: History, pid: string, start: number, asOfDay: number) {
 }
 
 /** Net units per day over the 12 weeks before `asOfDay`, ignoring stock-out days. */
-function dailyRate(h: History, pid: string, asOfDay: number) {
+export function dailyRate(h: History, pid: string, asOfDay: number) {
   return rateBetween(h, pid, Math.max(asOfDay - BASELINE_WINDOW_DAYS, h.firstDay), asOfDay);
 }
 
@@ -125,6 +147,38 @@ export function recentDailyDemand(h: History, pid: string, asOfDay: number) {
   if (!Number.isFinite(first)) return 0;
   const start = Math.max(asOfDay - BASELINE_WINDOW_DAYS, h.firstDay, Math.min(first, asOfDay - MIN_AVAILABLE_DAYS));
   return rateBetween(h, pid, start, asOfDay);
+}
+
+export function countWorkingDays(h: History, start: number, end: number) {
+  let count = 0;
+  for (let day = start; day < end; day++) if (h.workingDays.has(day)) count++;
+  return count;
+}
+
+/**
+ * Net units per WORKING day over the 12 weeks before `asOfDay`, ignoring working days on which the
+ * product was stocked out. A new item is measured from its first appearance (at least
+ * MIN_AVAILABLE_WORKING_DAYS working days). Mirrors working_rate in scratch/forecast_eval.py.
+ */
+export function workingRate(h: History, pid: string, asOfDay: number) {
+  const none = { start: asOfDay, workingDays: 0, availableDays: 0, rate: 0 };
+  const first = firstProductDay(h, pid);
+  if (!Number.isFinite(first)) return none;
+  const windowStart = Math.max(asOfDay - BASELINE_WINDOW_DAYS, h.firstDay);
+  let minStart = asOfDay;
+  for (let found = 0; found < MIN_AVAILABLE_WORKING_DAYS && minStart > windowStart; ) {
+    minStart--;
+    if (h.workingDays.has(minStart)) found++;
+  }
+  const start = Math.max(windowStart, Math.min(first, minStart));
+  const worked = countWorkingDays(h, start, asOfDay);
+  if (!worked) return none;
+  const sold = h.sold.get(pid);
+  let days = availableDays(h.received.get(pid), sold, start, asOfDay, (d) => h.workingDays.has(d));
+  if (days < MIN_AVAILABLE_WORKING_DAYS) days = worked;
+  days = Math.max(days, worked / MAX_STOCKOUT_UPLIFT);
+  const net = Math.max(0, sumRange(sold, start, asOfDay) - sumRange(h.returned.get(pid), start, asOfDay));
+  return { start, workingDays: worked, availableDays: days, rate: net / days };
 }
 
 export function baselineMonthQty(h: History, pid: string, month: string, asOf: string) {

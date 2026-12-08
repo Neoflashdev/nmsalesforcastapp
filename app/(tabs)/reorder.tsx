@@ -5,7 +5,7 @@ import { theme } from '../../src/theme';
 import { MotiView } from 'moti';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Search, X, TrendingUp, Plus, Check } from 'lucide-react-native';
-import { LineChart } from 'react-native-gifted-charts';
+import { LineChart, BarChart } from 'react-native-gifted-charts';
 import { router } from 'expo-router';
 
 const filters = [
@@ -19,6 +19,15 @@ const filters = [
   { id: 'season', label: '🗓️ Season' },
 ];
 
+function chartData(item: any): { value: number; label: string; qty: number }[] {
+  return item.monthlyHistory.map((h: any) => {
+    const dateObj = new Date(h.month + '-01');
+    const monthStr = dateObj.toLocaleString('en-US', { month: 'short' });
+    const yearStr = dateObj.getFullYear().toString().substring(2);
+    return { value: h.qty, label: `${monthStr} '${yearStr}`, qty: h.qty };
+  });
+}
+
 export default function ReorderScreen() {
   const { calculations, loading, addToOrder, orderItems, selectedSector } = useDashboardData();
   const [classFilter, setClassFilter] = useState('all');
@@ -26,6 +35,7 @@ export default function ReorderScreen() {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedItem, setSelectedItem] = useState<any>(null);
   const [selectedChartItem, setSelectedChartItem] = useState<any>(null);
+  const [chartType, setChartType] = useState<'bar' | 'line'>('bar');
   const [orderQuantities, setOrderQuantities] = useState<Record<string, string>>({});
   const [editingQtyId, setEditingQtyId] = useState<string | null>(null);
 
@@ -196,7 +206,7 @@ export default function ReorderScreen() {
 
             <TouchableOpacity 
               style={styles.chartIconBtn} 
-              onPress={() => setSelectedChartItem(item)}
+              onPress={() => { setChartType('bar'); setSelectedChartItem(item); }}
               activeOpacity={0.7}
             >
               <TrendingUp size={16} color={theme.colors.blue} />
@@ -370,17 +380,45 @@ export default function ReorderScreen() {
               <ScrollView style={{ padding: 20 }}>
                 {selectedChartItem.monthlyHistory && selectedChartItem.monthlyHistory.some((h: any) => h.qty > 0) ? (
                   <View style={styles.chartWrapper}>
+                    <View style={styles.chartTypes}>
+                      {(['bar', 'line'] as const).map((type) => (
+                        <TouchableOpacity
+                          key={type}
+                          style={[styles.filterChip, chartType === type && styles.filterChipActive]}
+                          onPress={() => setChartType(type)}
+                        >
+                          <Text style={[styles.filterText, chartType === type && { color: '#fff' }]}>
+                            {type === 'bar' ? 'Bar chart' : 'Line chart'}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                    {chartType === 'bar' ? (
+                      <BarChart
+                        data={chartData(selectedChartItem).map((d) => ({
+                          ...d,
+                          topLabelComponent: () => <Text style={styles.barValue}>{d.qty > 0 ? d.qty : ''}</Text>,
+                        }))}
+                        frontColor={theme.colors.blue}
+                        barWidth={24}
+                        spacing={18}
+                        initialSpacing={10}
+                        barBorderTopLeftRadius={4}
+                        barBorderTopRightRadius={4}
+                        // headroom so the number above the tallest bar is not cut off
+                        maxValue={Math.max(4, Math.ceil((Math.max(...chartData(selectedChartItem).map((d) => d.value)) * 1.2) / 4) * 4)}
+                        noOfSections={4}
+                        hideRules
+                        yAxisTextStyle={{ color: theme.colors.textSecondary, fontSize: 10 }}
+                        xAxisLabelTextStyle={{ color: theme.colors.textSecondary, fontSize: 9 }}
+                        yAxisLabelSuffix=" u"
+                        width={280}
+                        height={180}
+                        isAnimated
+                      />
+                    ) : (
                     <LineChart
-                      data={selectedChartItem.monthlyHistory.map((h: any) => {
-                        const dateObj = new Date(h.month + '-01');
-                        const monthStr = dateObj.toLocaleString('en-US', { month: 'short' });
-                        const yearStr = dateObj.getFullYear().toString().substring(2);
-                        return {
-                          value: h.qty,
-                          label: `${monthStr} '${yearStr}`,
-                          qty: h.qty,
-                        };
-                      })}
+                      data={chartData(selectedChartItem)}
                       color={theme.colors.blue}
                       thickness={3}
                       dataPointsColor={theme.colors.blue}
@@ -426,6 +464,7 @@ export default function ReorderScreen() {
                       curved
                       isAnimated
                     />
+                    )}
                   </View>
                 ) : (
                   <View style={styles.emptyState}>
@@ -464,6 +503,8 @@ export default function ReorderScreen() {
 
 const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  chartTypes: { flexDirection: 'row', gap: 8, alignSelf: 'flex-start', marginBottom: 16 },
+  barValue: { fontFamily: 'Inter_600SemiBold', fontSize: 9, color: theme.colors.text, textAlign: 'center', width: 36, marginLeft: -6, marginBottom: 2 },
   container: { flex: 1, backgroundColor: theme.colors.background },
   header: { padding: theme.spacing.md, paddingBottom: theme.spacing.sm },
   title: { fontSize: 24, fontFamily: 'Inter_700Bold', color: theme.colors.text },

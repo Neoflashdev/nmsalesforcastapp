@@ -92,3 +92,47 @@ Date: 2026-12-05
 Decision: Phase 5 data loading uses read-only SQL functions returning the same raw columns in a compact {columns, rows} JSON (not aggregated views), because ABC, FSN, minimum pack, shop recovery and small bills need bill lines. Phones are fetched only by Credit Management. Large-file split moves code unchanged and passes values as props; app.json name was left as is (only package.json renamed).
 Reason: Approved by the user.
 Impact: supabase/sql/003_app_data_functions.sql; src/services/dataLoader.ts, compact.ts.
+
+---
+
+Date: 2026-12-07
+Decision: Target screen uses its own tables monthly_targets and route_day_plan (salesman_targets belongs to the POS app and is not used). A route's customers come from bills (last 6 months) plus registered customers; bill dates up to 7 days apart are one visit; a visit without a purchase counts as 0. Pelmadulla only.
+Reason: User's task specification.
+Impact: supabase/sql/004_target_screen.sql (RLS without policies on the new tables, functions for service_role only). If the app moves to the anon key, policies and grants are needed.
+
+---
+
+Date: 2026-12-07
+Decision: Marking a planned route day as off/poya offers to move that route and the following ones to the next working days of the same month. Off/poya days are skipped, an empty day ends the move, the route left without a day is dropped (never moved to next month).
+Reason: User request.
+Impact: shiftRoutes in src/services/targets.ts; one bulk upsert to route_day_plan.
+
+---
+
+Date: 2026-12-07
+Decision: Poya days come from Google's public Sri Lanka holiday calendar (ICS, no key). They are shown as off when nothing is saved for the date; nothing is written to the database for them; 'Day after ... Poya' is not counted. Choosing the next planned route on an off day offers to pull the later routes back.
+Reason: User asked for automatic Poya days and the reverse of the day-off move.
+Impact: src/hooks/usePoyaDays.ts; parsePoyaDays, withPoya, pullRoutes in src/services/targets.ts.
+
+---
+
+Date: 2026-12-07
+Decision: An actual working day needs bills from at least 3 different customers on the planned route; on a day with no planned route, on any one route.
+Reason: User rule (3 customers for that route). The no-plan fallback was chosen by the assistant.
+Impact: Routes that bill everything to one customer never reach 3.
+
+
+---
+
+Date: 2026-12-07
+Decision: Demand Forecast uses a transparent method (average of last 3 visits per planned route, variance of last 6, z = 1.67), not XGBoost. Each planned day counts as one visit. Naive baseline = whole-sector sales of the product in the previous same-length period.
+Reason: User specification; z calibrated by backtest.
+Impact: supabase/sql/006_demand_forecast.sql. Backtest 2026-12-07, 14-day windows: WAPE 83.9%, naive 82.1%, bias +12%, coverage 80% - not better than naive at this length.
+
+
+---
+
+Date: 2026-12-08
+Decision: The per-working-day baseline was NOT shipped. Rolling 21-day backtest on Fast items (45 weekly cutoffs): OLD calendar WAPE 65.5% bias +19%, NEW working-day WAPE 74.1% bias +30%.
+Reason: User's rule: do not ship if NEW is worse. Months with many sales in few worked days (April 2026) inflate the later working-day rate.
+Impact: App behaviour unchanged. workingRate (forecast.ts) and working_rate / rolling_backtest (scratch/forecast_eval.py) exist but nothing in the app uses them.

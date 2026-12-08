@@ -171,3 +171,41 @@ Summary: Package rename; phone only in Credit Management; SQL functions with fal
 Files Created:
 - supabase/sql/003_app_data_functions.sql, src/services/{dataLoader,compact,dashboardHelpers,customerMetrics,routeForecasts,ledger}.ts, src/hooks/{dashboardTypes,storageFiles,useOrderCart,useCashStore,useCreditStore,useCustomerPhones}.ts, src/components/credit/*, src/components/cash/*, tests/{compact,ledger}.test.js
 Important Notes: tsc, npm test and Android bundle export pass. Cash and credit screens not tested on a phone.
+
+---
+
+Date: 2026-12-07
+Task: Target screen (monthly sales target and route day plan)
+Summary: Menu item, month view, route picker, route customers, targets, actual vs target on past days.
+Files Created:
+- supabase/sql/004_target_screen.sql, app/target.tsx, src/components/target/*, src/hooks/useTargets.ts, src/services/targets.ts, tests/targets.test.js
+Files Modified:
+- app/(tabs)/_layout.tsx, package.json
+Important Notes: tsc, npm test and Android bundle export pass. SQL file not executed; saving and reload not tested; not tested on a phone. Routes "Dimiyawa" and "Thiriwanaketiya To Nivithigala" bill everything to one customer, so they list one customer.
+
+---
+
+Date: 2026-12-07
+Task: Target screen follow-ups
+Summary: Last bill = total of that day's bills; fixed route picker option text; editable amount per customer (default = average), saved in route_day_plan.customer_targets.
+Files Created:
+- supabase/sql/005_customer_targets.sql (user runs it)
+Important Notes: tsc, tests and Android bundle pass. Not tested on a phone.
+
+---
+
+Date: 2026-12-07
+Task: Target screen: day-off move/pull back, Poya days, summary
+Summary: Customer count on day card, light red Sundays, planned sales to date, gap to date (actual - plan), working days plan/actual (actual = days with bills).
+Important Notes: tsc, tests and Android bundle pass. Not tested on a phone.
+
+
+---
+
+Date: 2026-12-07
+Task: Demand Forecast screen (Phase 4)
+Files Created:
+- supabase/sql/006_demand_forecast.sql, app/demand-forecast.tsx, src/components/demand/*, src/hooks/useDemand.ts, src/services/demand.ts, tests/demand.test.js
+Files Modified:
+- app/(tabs)/_layout.tsx, package.json
+Important Notes: tsc, tests, Android bundle pass. SQL file not executed. Not tested on a phone.

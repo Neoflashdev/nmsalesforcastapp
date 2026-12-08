@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Tabs, useRouter } from 'expo-router';
 import { View, Text, TouchableOpacity, StyleSheet, Dimensions, Pressable, ScrollView } from 'react-native';
-import { LayoutDashboard, ShoppingCart, Map, BarChart3, Receipt, Menu, CreditCard, Banknote, X, ChevronRight, PackageX, Store, ReceiptText, Landmark } from 'lucide-react-native';
+import { LayoutDashboard, ShoppingCart, Map, BarChart3, Receipt, Menu, CreditCard, Banknote, X, ChevronRight, PackageX, Store, ReceiptText, Landmark, Target, TrendingUp } from 'lucide-react-native';
 import { MotiView } from 'moti';
 import { theme } from '../../src/theme';
 
@@ -20,6 +20,18 @@ function SidebarDrawer({ onClose }: SidebarDrawerProps) {
       icon: LayoutDashboard,
       route: '/(tabs)',
       description: 'Sales and AI prediction forecast'
+    },
+    {
+      title: 'Target',
+      icon: Target,
+      route: '/target',
+      description: 'Monthly target and route day plan'
+    },
+    {
+      title: 'Demand Forecast',
+      icon: TrendingUp,
+      route: '/demand-forecast',
+      description: 'Product demand of the planned routes'
     },
     {
       title: 'Credit Management',

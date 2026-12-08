@@ -29,6 +29,7 @@ In Progress:
 * **Memory Setup:** Initializing the long-term Project Memory System directories and populating markdown documents.
 
 Next Tasks:
+* **Target screen:** built (route /target). User must run supabase/sql/004_target_screen.sql, then test on a phone.
 * **Upgrade:** all 5 phases done; test on phone, run SQL 002 and 003, merge branches.
 * **EAS Native Builds:** Compile production builds for Android and iOS using Expo Application Services (EAS Build) configured in `eas.json`.
 * **Automate Revisit Reminders:** Design local notifications to alert sales representatives about customers flagged in `customerRevisitAlerts`.

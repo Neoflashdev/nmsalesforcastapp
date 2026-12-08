@@ -7,7 +7,7 @@
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
-    "test": "tsc src/services/forecast.ts src/services/inventory.ts src/services/shops.ts src/services/netWorth.ts src/services/compact.ts src/services/ledger.ts --outDir .test-build --module commonjs --target es2020 --skipLibCheck && node tests/forecast.test.js && node tests/inventory.test.js && node tests/shops.test.js && node tests/netWorth.test.js && node tests/compact.test.js && node tests/ledger.test.js"
+    "test": "tsc src/services/forecast.ts src/services/inventory.ts src/services/shops.ts src/services/netWorth.ts src/services/compact.ts src/services/ledger.ts src/services/targets.ts src/services/demand.ts --outDir .test-build --module commonjs --target es2020 --skipLibCheck && node tests/forecast.test.js && node tests/inventory.test.js && node tests/shops.test.js && node tests/netWorth.test.js && node tests/compact.test.js && node tests/ledger.test.js && node tests/targets.test.js && node tests/demand.test.js"
   },
   "dependencies": {
     "@expo-google-fonts/inter": "^0.4.2",
