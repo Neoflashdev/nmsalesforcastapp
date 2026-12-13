@@ -10,6 +10,27 @@ type AddCashTransaction = (date: string, type: any, account: any, amount: number
 export function useCreditStore(rawData: any, addCashTransaction: AddCashTransaction) {
   const [trackingOverrides, setTrackingOverrides] = useState<Record<string, any>>({});
   const [pendingSyncQueue, setPendingSyncQueue] = useState<any[]>([]);
+  const [chequeReturns, setChequeReturns] = useState<Record<string, string>>({});
+
+  // Saved straight to the database (no offline queue): the caller shows the error
+  const markChequeReturned = async (billNumber: string) => {
+    const returnedDate = getLocalISODate();
+    const { error } = await supabase
+      .from('cheque_returns')
+      .upsert({ bill_number: billNumber, returned_date: returnedDate }, { onConflict: 'bill_number' });
+    if (error) throw error;
+    setChequeReturns(prev => ({ ...prev, [billNumber]: returnedDate }));
+  };
+
+  const undoChequeReturn = async (billNumber: string) => {
+    const { error } = await supabase.from('cheque_returns').delete().eq('bill_number', billNumber);
+    if (error) throw error;
+    setChequeReturns(prev => {
+      const next = { ...prev };
+      delete next[billNumber];
+      return next;
+    });
+  };
 
   const updateBillOverride = async (billNumber: string, update: {
     paidAmount?: number;
@@ -37,13 +58,18 @@ export function useCreditStore(rawData: any, addCashTransaction: AddCashTransact
       if (update.paidAmount !== undefined) {
         const paymentAmount = Number(update.paidAmount) - currentPaidInState;
         if (paymentAmount > 0.01) {
+          const isCheque = rawData?.salesHeaders?.find((h: any) => h.bill_number === billNumber)?.payment_type === 'Cheque';
           addCashTransaction(
             getLocalISODate(),
             'credit_payment',
             cashAccount,
             paymentAmount,
             'Credit Payment',
-            `Credit payment for bill #${billNumber}`,
+            chequeReturns[billNumber]
+              ? `Returned cheque payment for bill #${billNumber}`
+              : isCheque
+                ? `Cash part of cheque bill #${billNumber}`
+                : `Credit payment for bill #${billNumber}`,
             billNumber
           ).catch(e => console.error('Failed to log credit payment transaction:', e));
         }
@@ -56,7 +82,7 @@ export function useCreditStore(rawData: any, addCashTransaction: AddCashTransact
 
       if (update.isConfirmed === true && !currentConfirmed) {
         const bill = rawData?.salesHeaders?.find((h: any) => h.bill_number === billNumber);
-        const billAmount = bill ? Number(bill.grand_total || 0) : 0;
+        const billAmount = bill ? Math.max(0, Number(bill.grand_total || 0) - currentPaidInState) : 0;
         if (billAmount > 0) {
           addCashTransaction(
             getLocalISODate(),
@@ -152,5 +178,8 @@ export function useCreditStore(rawData: any, addCashTransaction: AddCashTransact
     }
   };
 
-  return { trackingOverrides, setTrackingOverrides, pendingSyncQueue, setPendingSyncQueue, updateBillOverride, syncOfflineQueue };
+  return {
+    trackingOverrides, setTrackingOverrides, pendingSyncQueue, setPendingSyncQueue, updateBillOverride, syncOfflineQueue,
+    chequeReturns, setChequeReturns, markChequeReturned, undoChequeReturn,
+  };
 }

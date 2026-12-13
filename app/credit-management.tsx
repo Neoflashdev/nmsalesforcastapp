@@ -17,6 +17,7 @@ import { useRouter } from 'expo-router';
 import { useDashboardData, SupplierCredit, SupplierCheque } from '../src/hooks/useDashboardData';
 import { useCustomerPhones } from '../src/hooks/useCustomerPhones';
 import { theme } from '../src/theme';
+import { isMissingTable } from '../src/services/dbErrors';
 import { MotiView } from 'moti';
 import {
   ArrowLeft,
@@ -77,6 +78,10 @@ export default function CreditManagementScreen() {
     chequeCustomers,
     creditSummary,
     chequeSummary,
+    returnedCustomers,
+    returnedSummary,
+    markChequeReturned,
+    undoChequeReturn,
     loading,
     error,
     refresh,
@@ -94,7 +99,7 @@ export default function CreditManagementScreen() {
   const [userCategory, setUserCategory] = useState<'Customers' | 'Suppliers'>('Customers');
 
   // Customer states
-  const [activeTab, setActiveTab] = useState<'Credit' | 'Cheque'>('Credit');
+  const [activeTab, setActiveTab] = useState<'Credit' | 'Cheque' | 'Return'>('Credit');
   const [searchQuery, setSearchQuery] = useState('');
   const [showCleared, setShowCleared] = useState(false);
   const [expandedCustomerId, setExpandedCustomerId] = useState<string | null>(null);
@@ -298,7 +303,7 @@ export default function CreditManagementScreen() {
   };
 
   const getFilteredCustomers = () => {
-    let customers = activeTab === 'Credit' ? creditCustomers : chequeCustomers;
+    let customers = activeTab === 'Credit' ? creditCustomers : activeTab === 'Cheque' ? chequeCustomers : returnedCustomers;
 
     // Filter out fully cleared customers if showCleared is false
     if (!showCleared) {
@@ -374,6 +379,7 @@ export default function CreditManagementScreen() {
 
     // Visual confirmation on the save button, then hide editor
     markClicked(billNumber + '_save_payment');
+    setClickedButtons(prev => ({ ...prev, [billNumber + '_pay']: false }));
     setTimeout(() => {
       setActivePaymentEditBillNum(null);
       setPaymentAmountInput('');
@@ -427,10 +433,10 @@ export default function CreditManagementScreen() {
     });
   };
 
-  const handleConfirmCheque = (billNumber: string, billAmount: number) => {
+  const handleConfirmCheque = (billNumber: string, chequeAmount: number) => {
     Alert.alert(
       'Confirm Cheque Cleared',
-      'Mark this cheque as cleared/confirmed?',
+      `Mark this cheque (Rs. ${chequeAmount.toLocaleString()}) as cleared/confirmed?`,
       [
         { 
           text: 'Cancel', 
@@ -445,11 +451,41 @@ export default function CreditManagementScreen() {
             markClicked(billNumber + '_confirm');
             updateBillOverride(billNumber, {
               isConfirmed: true,
-              paidAmount: billAmount,
               isFullyPaid: true,
             });
           },
         },
+      ]
+    );
+  };
+
+  const showReturnError = (e: any) => {
+    Alert.alert(
+      'Could not save',
+      isMissingTable(e)
+        ? 'The cheque_returns table does not exist yet. Run supabase/sql/007_cheque_returns.sql in the Supabase SQL Editor, then try again.'
+        : 'Check your internet connection and try again.'
+    );
+  };
+
+  const handleReturnCheque = (billNumber: string, billAmount: number, customerName: string) => {
+    Alert.alert(
+      'Cheque Returned',
+      `Mark the cheque for ${customerName} as returned?\nBill #${billNumber}  |  Rs. ${billAmount.toLocaleString()}`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Mark Returned', style: 'destructive', onPress: () => { markChequeReturned(billNumber).catch(showReturnError); } },
+      ]
+    );
+  };
+
+  const handleUndoReturn = (billNumber: string) => {
+    Alert.alert(
+      'Undo Return',
+      `Move bill #${billNumber} back to pending cheques?`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Undo Return', onPress: () => { undoChequeReturn(billNumber).catch(showReturnError); } },
       ]
     );
   };
@@ -709,7 +745,7 @@ export default function CreditManagementScreen() {
       </View>
 
       {userCategory === 'Customers' ? (
-        <CustomerList {...{ activePaymentEditBillNum, activeTab, cashConfig, chequeSummary, clickedButtons, creditSummary, customerPhones, expandedCustomerId, filteredData, getBillAgeInDays, handleConfirmCheque, handleFinishCredit, handleSavePayment, markClicked, paymentAccount, paymentAmountInput, searchQuery, setActiveDateEditBillNum, setActivePaymentEditBillNum, setActiveTab, setClickedButtons, setCustomerDatePickerVisible, setDateInput, setExpandedCustomerId, setPaymentAccount, setPaymentAmountInput, setSearchQuery, setShowCleared, showCleared, toggleExpandCustomer }} />
+        <CustomerList {...{ activePaymentEditBillNum, activeTab, cashConfig, chequeSummary, clickedButtons, creditSummary, customerPhones, expandedCustomerId, filteredData, getBillAgeInDays, handleConfirmCheque, handleFinishCredit, handleReturnCheque, handleUndoReturn, returnedSummary, handleSavePayment, markClicked, paymentAccount, paymentAmountInput, searchQuery, setActiveDateEditBillNum, setActivePaymentEditBillNum, setActiveTab, setClickedButtons, setCustomerDatePickerVisible, setDateInput, setExpandedCustomerId, setPaymentAccount, setPaymentAmountInput, setSearchQuery, setShowCleared, showCleared, toggleExpandCustomer }} />
       ) : (
         <SupplierList {...{ filteredSuppliers, renderSupplierItem, setActiveSupplierPayId, setAddSupplierModalVisible, setShowCleared, setSupplierActiveTab, setSupplierSearchQuery, showCleared, supplierActiveTab, supplierSearchQuery, supplierStats }} />
       )}

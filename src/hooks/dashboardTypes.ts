@@ -108,6 +108,10 @@ export interface DashboardData {
   chequeCustomers: any[];
   creditSummary: { totalValue: number; count: number; overdueValue: number };
   chequeSummary: { totalValue: number; count: number };
+  returnedCustomers: any[];
+  returnedSummary: { totalValue: number; count: number };
+  markChequeReturned: (billNumber: string) => Promise<void>;
+  undoChequeReturn: (billNumber: string) => Promise<void>;
   updateBillOverride: (billNumber: string, update: {
     paidAmount?: number;
     isFullyPaid?: boolean;

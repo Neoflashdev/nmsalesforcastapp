@@ -29,7 +29,7 @@ export function stockValueAtCost(stocks: any[]) {
  * Unpaid credit and unconfirmed cheques, by the same rules as Credit Management.
  * `tracking` is keyed by bill number.
  */
-export function receivables(headers: any[], tracking: Record<string, any>) {
+export function receivables(headers: any[], tracking: Record<string, any>, chequeReturns: Record<string, string> = {}) {
   let credit = 0;
   let cheques = 0;
   for (const h of headers) {
@@ -38,8 +38,10 @@ export function receivables(headers: any[], tracking: Record<string, any>) {
     const t = tracking[h.bill_number || 'N/A'];
     if (h.payment_type === 'Credit') {
       if (!t?.isFullyPaid) credit += Math.max(0, total - Number(t?.paidAmount || 0));
-    } else if (h.payment_type === 'Cheque' && !t?.isConfirmed) {
-      cheques += total;
+    } else if (h.payment_type === 'Cheque') {
+      // Only what cash has not covered is still owed; a returned cheque stays owed even if once confirmed
+      const settled = t?.isFullyPaid || (t?.isConfirmed && !chequeReturns[h.bill_number || 'N/A']);
+      if (!settled) cheques += Math.max(0, total - Number(t?.paidAmount || 0));
     }
   }
   return { credit: round2(credit), cheques: round2(cheques) };

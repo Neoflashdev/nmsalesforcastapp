@@ -7,6 +7,7 @@ import { buildHistory, evaluateForecasts, baselineMonthQty, AccuracySummary } fr
 import * as FileSystem from 'expo-file-system/legacy';
 import { stockValueAtCost, receivables, supplierOwed, round2 } from '../services/netWorth';
 
+import { isMissingTable } from '../services/dbErrors';
 import { CASH_CONFIG_FILE, CASH_TRANSACTIONS_FILE, CASH_SYNC_QUEUE_FILE, SYNC_QUEUE_FILE } from './storageFiles';
 import { getMonthMetricsExact, getMonthMetricsExactMTD, getLocalISODate } from '../services/dashboardHelpers';
 import { customerMetrics } from '../services/customerMetrics';
@@ -44,7 +45,9 @@ export function DashboardDataProvider({ children }: { children: React.ReactNode 
     creditCustomers: [],
     chequeCustomers: [],
     creditSummary: { totalValue: 0, count: 0, overdueValue: 0 },
-    chequeSummary: { totalValue: 0, count: 0 }
+    chequeSummary: { totalValue: 0, count: 0 },
+    returnedCustomers: [],
+    returnedSummary: { totalValue: 0, count: 0 }
   });
   const [rawData, setRawData] = useState<any>(null);
   const [selectedSector, setSelectedSector] = useState<string>('Pelmadulla');
@@ -58,7 +61,10 @@ export function DashboardDataProvider({ children }: { children: React.ReactNode 
     initializeCashConfig, addCashTransaction, addCashTransactions, updateCashTransaction, deleteCashTransaction,
     updateExpenseCategories, updateFixedExpenses, updateSupplierCredits, updateSupplierCheques, renameAccounts, syncCashOfflineQueue,
   } = useCashStore();
-  const { trackingOverrides, setTrackingOverrides, pendingSyncQueue, setPendingSyncQueue, updateBillOverride, syncOfflineQueue } =
+  const {
+    trackingOverrides, setTrackingOverrides, pendingSyncQueue, setPendingSyncQueue, updateBillOverride, syncOfflineQueue,
+    chequeReturns, setChequeReturns, markChequeReturned, undoChequeReturn,
+  } =
     useCreditStore(rawData, addCashTransaction);
 
   const load = async () => {
@@ -92,7 +98,7 @@ export function DashboardDataProvider({ children }: { children: React.ReactNode 
       const [
         [
           headerLoad, detailLoad, products, stockLoad, customers, routes, returnDetails, trackingRecords,
-          dbCashConfig, dbCashTransactions, forecastRows
+          dbCashConfig, dbCashTransactions, forecastRows, returnRows
         ],
         _modelLoaded
       ] = await Promise.all([
@@ -109,6 +115,12 @@ export function DashboardDataProvider({ children }: { children: React.ReactNode 
           fetchAll('cash_transactions', '*'),
           // Accuracy is optional: the rest of the app must load without it
           fetchAll('forecast_accuracy', '*').catch(() => []),
+          // Empty until supabase/sql/007_cheque_returns.sql has been run. Other errors must not be hidden:
+          // returned cheques would silently show as pending again.
+          fetchAll('cheque_returns', 'bill_number,returned_date').catch((e: any) => {
+            if (isMissingTable(e)) return [];
+            throw e;
+          }),
         ]),
         loadModelDynamically()
       ]);
@@ -157,6 +169,7 @@ export function DashboardDataProvider({ children }: { children: React.ReactNode 
       }
       
       setTrackingOverrides(overridesMap);
+      setChequeReturns(Object.fromEntries((returnRows || []).map((r: any) => [r.bill_number, r.returned_date])));
 
       // Cache cash configuration
       const finalConfig = dbCashConfig && dbCashConfig.length > 0 ? dbCashConfig[0] : initialConfig;
@@ -463,12 +476,12 @@ export function DashboardDataProvider({ children }: { children: React.ReactNode 
       const { topRevenueCustomers, topProfitCustomers, topRevenueRoutes, topProfitRoutes, customerRevisitAlerts } =
         customerMetrics(filteredDetails, headerMap, invoiceGrossMap, rawData);
       const routeVisitForecasts = routeVisitForecastsFor(filteredRoutes, calculations, filteredDetails, filteredHeaders);
-      const { activeOverrides, creditCustomers, chequeCustomers, creditSummary, chequeSummary } =
-        creditAndCheques(filteredHeaders, rawData, trackingOverrides, pendingSyncQueue);
+      const { activeOverrides, creditCustomers, chequeCustomers, returnedCustomers, creditSummary, chequeSummary, returnedSummary } =
+        creditAndCheques(filteredHeaders, rawData, trackingOverrides, pendingSyncQueue, chequeReturns);
       const { balanceCash, balanceBank1, balanceBank2, balanceAC, balanceProfit } = cashBalances(cashConfig, cashTransactions);
 
       const isPelmadullaRow = (x: any) => x.sector?.toLowerCase() === 'pelmadulla';
-      const owedToUs = receivables(rawData.salesHeaders.filter(isPelmadullaRow), activeOverrides);
+      const owedToUs = receivables(rawData.salesHeaders.filter(isPelmadullaRow), activeOverrides, chequeReturns);
 
       setData({
         netWorthAuto: {
@@ -503,6 +516,8 @@ export function DashboardDataProvider({ children }: { children: React.ReactNode 
         chequeCustomers,
         creditSummary,
         chequeSummary,
+        returnedCustomers,
+        returnedSummary,
         cashConfig,
         cashTransactions,
         cashBalances: {
@@ -520,7 +535,7 @@ export function DashboardDataProvider({ children }: { children: React.ReactNode 
     } finally {
       setLoading(false);
     }
-  }, [rawData, selectedSector, trackingOverrides, cashConfig, cashTransactions, pendingCashSyncQueue]);
+  }, [rawData, selectedSector, trackingOverrides, chequeReturns, cashConfig, cashTransactions, pendingCashSyncQueue]);
 
   return (
     <DashboardDataContext.Provider value={{
@@ -538,6 +553,8 @@ export function DashboardDataProvider({ children }: { children: React.ReactNode 
       removeFromOrder,
       clearOrder,
       updateBillOverride,
+      markChequeReturned,
+      undoChequeReturn,
       pendingSyncCount: pendingSyncQueue.length,
       syncOfflineQueue,
       

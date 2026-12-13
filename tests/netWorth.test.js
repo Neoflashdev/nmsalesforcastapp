@@ -35,4 +35,14 @@ assert.deepStrictEqual(trend, [
   { month: '2026-12', netWorth: 500, old: false },
 ]);
 
+// Returned cheque: still owed, less what was received
+assert.deepStrictEqual(
+  n.receivables(
+    [{ customer_id: 'a', payment_type: 'Cheque', grand_total: 100, bill_number: '9' }],
+    { 9: { paidAmount: 30 } },
+    { 9: '2026-02-01' }
+  ),
+  { credit: 0, cheques: 70 }
+);
+
 console.log('net worth tests passed');

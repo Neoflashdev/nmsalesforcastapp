@@ -1,7 +1,10 @@
 // Receivables per customer and cash balances. Pure (no React Native imports).
 import { addDays, getAgeInDays } from './dashboardHelpers';
 
-export function creditAndCheques(filteredHeaders: any[], rawData: any, trackingOverrides: Record<string, any>, pendingSyncQueue: any[]) {
+export function creditAndCheques(
+  filteredHeaders: any[], rawData: any, trackingOverrides: Record<string, any>, pendingSyncQueue: any[],
+  chequeReturns: Record<string, string> = {} // bill number -> date the cheque came back
+) {
   // --- Credit and Cheque Customer Calculations ---
   let activeOverrides = trackingOverrides;
   if (Object.keys(activeOverrides).length === 0 && rawData.trackingRecords) {
@@ -60,6 +63,26 @@ export function creditAndCheques(filteredHeaders: any[], rawData: any, trackingO
       route: string;
       chequeDate: string;
       isConfirmed: boolean;
+      paidAmount: number;
+      remainingAmount: number;
+      isFullyPaid: boolean;
+    }>;
+  }>();
+
+  const returnedCustomerMap = new Map<string, {
+    customerId: string;
+    customerName: string;
+    routeName: string;
+    totalValue: number;
+    bills: Array<{
+      billNumber: string;
+      date: string;
+      amount: number;
+      route: string;
+      returnedDate: string;
+      paidAmount: number;
+      remainingAmount: number;
+      isFullyPaid: boolean;
     }>;
   }>();
 
@@ -112,10 +135,35 @@ export function creditAndCheques(filteredHeaders: any[], rawData: any, trackingO
           remainingAmount,
           isFullyPaid
         });
+      } else if (chequeReturns[billNum]) {
+        const paidAmount = Number(override.paidAmount || 0);
+        const isFullyPaid = Boolean(override.isFullyPaid);
+        const remainingAmount = isFullyPaid ? 0 : Math.max(0, billVal - paidAmount);
+
+        if (!returnedCustomerMap.has(cid)) {
+          returnedCustomerMap.set(cid, { customerId: cid, customerName: custName, routeName, totalValue: 0, bills: [] });
+        }
+
+        const entry = returnedCustomerMap.get(cid)!;
+        entry.totalValue += remainingAmount;
+        entry.bills.push({
+          billNumber: billNum,
+          date: billDate,
+          amount: billVal,
+          route: routeName,
+          returnedDate: chequeReturns[billNum],
+          paidAmount,
+          remainingAmount,
+          isFullyPaid
+        });
       } else {
         const defaultChequeDate = addDays(billDate, 30);
         const chequeDate = override.chequeDate || defaultChequeDate;
         const isConfirmed = Boolean(override.isConfirmed);
+        // Cash received on the bill; the cheque covers only what is left
+        const paidAmount = Number(override.paidAmount || 0);
+        const isFullyPaid = Boolean(override.isFullyPaid);
+        const remainingAmount = isConfirmed || isFullyPaid ? 0 : Math.max(0, billVal - paidAmount);
 
         if (!chequeCustomerMap.has(cid)) {
           chequeCustomerMap.set(cid, {
@@ -128,23 +176,28 @@ export function creditAndCheques(filteredHeaders: any[], rawData: any, trackingO
         }
 
         const entry = chequeCustomerMap.get(cid)!;
-        if (!isConfirmed) {
-          entry.totalValue += billVal;
-        }
+        entry.totalValue += remainingAmount;
         entry.bills.push({
           billNumber: billNum,
           date: billDate,
           amount: billVal,
           route: routeName,
           chequeDate,
-          isConfirmed
+          isConfirmed,
+          paidAmount,
+          remainingAmount,
+          isFullyPaid
         });
       }
     }
   }
 
   const creditCustomers = Array.from(creditCustomerMap.values()).sort((a, b) => b.totalValue - a.totalValue);
-  const chequeCustomers = Array.from(chequeCustomerMap.values()).sort((a, b) => b.totalValue - a.totalValue);
+  // Nearest pending cheque date first (overdue ones lead); customers with nothing pending go last
+  const nextChequeDate = (c: { bills: Array<{ chequeDate: string; remainingAmount: number }> }) =>
+    c.bills.filter(b => b.remainingAmount > 0).map(b => b.chequeDate).sort()[0] || '9999-99-99';
+  const chequeCustomers = Array.from(chequeCustomerMap.values())
+    .sort((a, b) => nextChequeDate(a).localeCompare(nextChequeDate(b)) || b.totalValue - a.totalValue);
 
   let totalOverdueValue = 0;
   for (const c of creditCustomers) {
@@ -166,7 +219,13 @@ export function creditAndCheques(filteredHeaders: any[], rawData: any, trackingO
     count: chequeCustomers.filter(c => c.totalValue > 0).length
   };
 
-  return { activeOverrides, creditCustomers, chequeCustomers, creditSummary, chequeSummary };
+  const returnedCustomers = Array.from(returnedCustomerMap.values()).sort((a, b) => b.totalValue - a.totalValue);
+  const returnedSummary = {
+    totalValue: returnedCustomers.reduce((sum, c) => sum + c.totalValue, 0),
+    count: returnedCustomers.reduce((sum, c) => sum + c.bills.filter(b => b.remainingAmount > 0).length, 0)
+  };
+
+  return { activeOverrides, creditCustomers, chequeCustomers, returnedCustomers, creditSummary, chequeSummary, returnedSummary };
 }
 
 export function cashBalances(cashConfig: any, cashTransactions: any[]) {
@@ -220,19 +279,19 @@ export function cashBalances(cashConfig: any, cashTransactions: any[]) {
           balanceCash -= amt;
         }
       } else if (t.account === 'bank_1') {
-        if (t.type === 'income' || t.type === 'adjustment') {
+        if (t.type === 'income' || t.type === 'credit_payment' || t.type === 'adjustment') {
           balanceBank1 += amt;
         } else if (t.type === 'expense' || t.type === 'purchase') {
           balanceBank1 -= amt;
         }
       } else if (t.account === 'bank_2') {
-        if (t.type === 'income' || t.type === 'adjustment') {
+        if (t.type === 'income' || t.type === 'credit_payment' || t.type === 'adjustment') {
           balanceBank2 += amt;
         } else if (t.type === 'expense' || t.type === 'purchase') {
           balanceBank2 -= amt;
         }
       } else if (t.account === 'ac_account') {
-        if (t.type === 'income' || t.type === 'cheque_clear' || t.type === 'adjustment') {
+        if (t.type === 'income' || t.type === 'credit_payment' || t.type === 'cheque_clear' || t.type === 'adjustment') {
           balanceAC += amt;
         } else if (t.type === 'expense' || t.type === 'purchase') {
           balanceAC -= amt;
