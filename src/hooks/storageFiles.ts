@@ -5,3 +5,4 @@ export const SYNC_QUEUE_FILE = FileSystem.documentDirectory + 'pending_sync_queu
 export const CASH_CONFIG_FILE = FileSystem.documentDirectory + 'cached_cash_config.json';
 export const CASH_TRANSACTIONS_FILE = FileSystem.documentDirectory + 'cached_cash_transactions.json';
 export const CASH_SYNC_QUEUE_FILE = FileSystem.documentDirectory + 'pending_cash_sync_queue.json';
+export const SUPPLIERS_FILE = FileSystem.documentDirectory + 'cached_wholesale_suppliers.json';

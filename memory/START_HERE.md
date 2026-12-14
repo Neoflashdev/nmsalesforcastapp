@@ -10,6 +10,9 @@ If you are an AI assistant starting a new chat session, please read the memory f
 
 For the best onboarding experience, read these files in the following order:
 
+0. 📂 **[NEXT_SESSION.md](file:///e:/nmsalesforcastapp/memory/NEXT_SESSION.md)**
+   * *Purpose:* Latest handoff: where work stopped, what is waiting on the user. Read before the rest.
+
 1. 📂 **[AGENT_RULES.md](file:///e:/nmsalesforcastapp/memory/AGENT_RULES.md)**
    * *Purpose:* Critical instructions on agent behavior, code quality, and how to maintain this memory system. Read this first!
 2. 📂 **[PROJECT_OVERVIEW.md](file:///e:/nmsalesforcastapp/memory/PROJECT_OVERVIEW.md)**

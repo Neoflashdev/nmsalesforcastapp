@@ -20,11 +20,11 @@ export type Movement = 'Fast' | 'Medium' | 'Slow' | 'Non';
 export type StockStatus = 'dead' | 'overstock' | 'urgent' | 'soon' | 'healthy';
 
 export const STATUS_LABELS: Record<StockStatus, string> = {
-  dead: '🐢 Dead Stock',
-  overstock: '📦 Overstock',
-  urgent: '🔴 Urgent',
-  soon: '🟡 Soon',
-  healthy: '🟢 Healthy',
+  dead: 'Dead stock',
+  overstock: 'Overstock',
+  urgent: 'Urgent',
+  soon: 'Soon',
+  healthy: 'Healthy',
 };
 
 /** ABC by profit. */

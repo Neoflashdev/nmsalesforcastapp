@@ -45,6 +45,7 @@ import CustomCalendarModal from '../src/components/credit/CustomCalendarModal';
 import AddSupplierModal from '../src/components/credit/AddSupplierModal';
 import CustomerList from '../src/components/credit/CustomerList';
 import SupplierList from '../src/components/credit/SupplierList';
+import { Toast, nextFrame } from '../src/components/ui';
 
 
 export default function CreditManagementScreen() {
@@ -132,6 +133,12 @@ export default function CreditManagementScreen() {
   const [activeSupplierPayId, setActiveSupplierPayId] = useState<string | null>(null);
   const [supplierPaymentAccount, setSupplierPaymentAccount] = useState<'cash_on_hand' | 'bank_1' | 'bank_2' | 'ac_account'>('cash_on_hand');
 
+  // Feedback while a supplier record is being written
+  const [saving, setSaving] = useState(false);
+  const [busySupplierId, setBusySupplierId] = useState<string | null>(null);
+  const [busyBill, setBusyBill] = useState<string | null>(null);
+  const [notice, setNotice] = useState('');
+
   // Syncing State
   const [isSyncing, setIsSyncing] = useState(false);
 
@@ -180,6 +187,14 @@ export default function CreditManagementScreen() {
       return;
     }
 
+    // without the cash records nothing would be saved, so say so
+    if (!cashConfig) {
+      Alert.alert('Not ready', 'Cash records are not loaded yet. Please try again in a moment.');
+      return;
+    }
+    setSaving(true);
+    await nextFrame();
+
     if (supplierActiveTab === 'Credit') {
       const currentList = cashConfig?.supplier_credits || [];
       const newItem: SupplierCredit = {
@@ -209,6 +224,8 @@ export default function CreditManagementScreen() {
     setNewSupplierAmount('');
     setNewSupplierDate(new Date().toLocaleDateString('en-CA'));
     setAddSupplierModalVisible(false);
+    setSaving(false);
+    setNotice(supplierActiveTab === 'Credit' ? 'Credit bill added' : 'Cheque added');
   };
 
   const handleDeleteSupplierItem = (id: string, type: 'Credit' | 'Cheque') => {
@@ -221,6 +238,8 @@ export default function CreditManagementScreen() {
           text: 'Delete',
           style: 'destructive',
           onPress: async () => {
+            setBusySupplierId(id);
+            await nextFrame();
             if (type === 'Credit') {
               const currentList = cashConfig?.supplier_credits || [];
               const updated = currentList.filter(item => item.id !== id);
@@ -230,6 +249,8 @@ export default function CreditManagementScreen() {
               const updated = currentList.filter(item => item.id !== id);
               await updateSupplierCheques(updated);
             }
+            setBusySupplierId(null);
+            setNotice('Record deleted');
           }
         }
       ]
@@ -239,6 +260,8 @@ export default function CreditManagementScreen() {
   const handleConfirmSupplierPayment = async (id: string, type: 'Credit' | 'Cheque') => {
     const todayStr = new Date().toLocaleDateString('en-CA');
     const selectedAcc = supplierPaymentAccount;
+    setBusySupplierId(id);
+    await nextFrame();
 
     if (type === 'Credit') {
       const currentList = cashConfig?.supplier_credits || [];
@@ -300,6 +323,8 @@ export default function CreditManagementScreen() {
 
     setActiveSupplierPayId(null);
     setSupplierPaymentAccount('cash_on_hand');
+    setBusySupplierId(null);
+    setNotice(type === 'Credit' ? 'Bill marked as paid' : 'Cheque cleared');
   };
 
   const getFilteredCustomers = () => {
@@ -389,6 +414,7 @@ export default function CreditManagementScreen() {
     const newPaid = currentPaid + amt;
     const isFullyPaid = Math.abs(originalAmount - newPaid) < 0.01;
     updateBillOverride(billNumber, { paidAmount: newPaid, isFullyPaid }, paymentAccount);
+    setNotice('Payment saved');
   };
 
   const handleFinishCredit = (billNumber: string, originalAmount: number, customerName: string) => {
@@ -411,6 +437,7 @@ export default function CreditManagementScreen() {
           onPress: () => {
             markClicked(billNumber + '_finish');
             updateBillOverride(billNumber, { isFullyPaid: true, paidAmount: originalAmount }, accountKeys[i]);
+            setNotice('Full payment saved');
           },
         })),
       ]
@@ -453,6 +480,7 @@ export default function CreditManagementScreen() {
               isConfirmed: true,
               isFullyPaid: true,
             });
+            setNotice('Cheque cleared');
           },
         },
       ]
@@ -468,13 +496,26 @@ export default function CreditManagementScreen() {
     );
   };
 
+  // Returns are written straight to the database, so they can take a moment
+  const saveReturn = async (billNumber: string, work: (billNumber: string) => Promise<void>, done: string) => {
+    setBusyBill(billNumber);
+    try {
+      await work(billNumber);
+      setNotice(done);
+    } catch (e) {
+      showReturnError(e);
+    } finally {
+      setBusyBill(null);
+    }
+  };
+
   const handleReturnCheque = (billNumber: string, billAmount: number, customerName: string) => {
     Alert.alert(
       'Cheque Returned',
       `Mark the cheque for ${customerName} as returned?\nBill #${billNumber}  |  Rs. ${billAmount.toLocaleString()}`,
       [
         { text: 'Cancel', style: 'cancel' },
-        { text: 'Mark Returned', style: 'destructive', onPress: () => { markChequeReturned(billNumber).catch(showReturnError); } },
+        { text: 'Mark Returned', style: 'destructive', onPress: () => { saveReturn(billNumber, markChequeReturned, 'Cheque marked as returned'); } },
       ]
     );
   };
@@ -485,7 +526,7 @@ export default function CreditManagementScreen() {
       `Move bill #${billNumber} back to pending cheques?`,
       [
         { text: 'Cancel', style: 'cancel' },
-        { text: 'Undo Return', onPress: () => { undoChequeReturn(billNumber).catch(showReturnError); } },
+        { text: 'Undo Return', onPress: () => { saveReturn(billNumber, undoChequeReturn, 'Return undone'); } },
       ]
     );
   };
@@ -580,8 +621,13 @@ export default function CreditManagementScreen() {
               <TouchableOpacity
                 onPress={() => handleDeleteSupplierItem(item.id, supplierActiveTab)}
                 style={styles.deleteSupplierBtn}
+                disabled={busySupplierId !== null}
+                hitSlop={8}
+                accessibilityLabel="Delete record"
               >
-                <X size={16} color={theme.colors.red} />
+                {busySupplierId === item.id
+                  ? <ActivityIndicator size="small" color={theme.colors.red} />
+                  : <X size={16} color={theme.colors.red} />}
               </TouchableOpacity>
             </View>
           </View>
@@ -623,15 +669,14 @@ export default function CreditManagementScreen() {
               <TouchableOpacity
                 style={[
                   styles.confirmPayBtn,
-                  { backgroundColor: clickedButtons[item.id + '_confirm'] ? '#22c55e' : theme.colors.green }
+                  { backgroundColor: theme.colors.green }
                 ]}
-                disabled={clickedButtons[item.id + '_confirm']}
-                onPress={() => {
-                  markClicked(item.id + '_confirm');
-                  handleConfirmSupplierPayment(item.id, supplierActiveTab);
-                }}
+                disabled={busySupplierId !== null}
+                onPress={() => handleConfirmSupplierPayment(item.id, supplierActiveTab)}
               >
-                <Text style={styles.confirmPayBtnText}>Confirm</Text>
+                {busySupplierId === item.id
+                  ? <ActivityIndicator size="small" color="#ffffff" />
+                  : <Text style={styles.confirmPayBtnText}>Confirm</Text>}
               </TouchableOpacity>
               <TouchableOpacity
                 style={styles.cancelPayBtn}
@@ -745,12 +790,12 @@ export default function CreditManagementScreen() {
       </View>
 
       {userCategory === 'Customers' ? (
-        <CustomerList {...{ activePaymentEditBillNum, activeTab, cashConfig, chequeSummary, clickedButtons, creditSummary, customerPhones, expandedCustomerId, filteredData, getBillAgeInDays, handleConfirmCheque, handleFinishCredit, handleReturnCheque, handleUndoReturn, returnedSummary, handleSavePayment, markClicked, paymentAccount, paymentAmountInput, searchQuery, setActiveDateEditBillNum, setActivePaymentEditBillNum, setActiveTab, setClickedButtons, setCustomerDatePickerVisible, setDateInput, setExpandedCustomerId, setPaymentAccount, setPaymentAmountInput, setSearchQuery, setShowCleared, showCleared, toggleExpandCustomer }} />
+        <CustomerList {...{ busyBill, activePaymentEditBillNum, activeTab, cashConfig, chequeSummary, clickedButtons, creditSummary, customerPhones, expandedCustomerId, filteredData, getBillAgeInDays, handleConfirmCheque, handleFinishCredit, handleReturnCheque, handleUndoReturn, returnedSummary, handleSavePayment, markClicked, paymentAccount, paymentAmountInput, searchQuery, setActiveDateEditBillNum, setActivePaymentEditBillNum, setActiveTab, setClickedButtons, setCustomerDatePickerVisible, setDateInput, setExpandedCustomerId, setPaymentAccount, setPaymentAmountInput, setSearchQuery, setShowCleared, showCleared, toggleExpandCustomer }} />
       ) : (
         <SupplierList {...{ filteredSuppliers, renderSupplierItem, setActiveSupplierPayId, setAddSupplierModalVisible, setShowCleared, setSupplierActiveTab, setSupplierSearchQuery, showCleared, supplierActiveTab, supplierSearchQuery, supplierStats }} />
       )}
 
-      <AddSupplierModal {...{ addSupplierModalVisible, handleAddSupplierItem, newSupplierAmount, newSupplierBillNum, newSupplierDate, newSupplierName, setAddSupplierModalVisible, setNewSupplierAmount, setNewSupplierBillNum, setNewSupplierName, setSupplierDatePickerVisible, supplierActiveTab }} />
+      <AddSupplierModal {...{ saving, addSupplierModalVisible, handleAddSupplierItem, newSupplierAmount, newSupplierBillNum, newSupplierDate, newSupplierName, setAddSupplierModalVisible, setNewSupplierAmount, setNewSupplierBillNum, setNewSupplierName, setSupplierDatePickerVisible, supplierActiveTab }} />
 
       <CustomCalendarModal
         visible={supplierDatePickerVisible}
@@ -776,11 +821,14 @@ export default function CreditManagementScreen() {
             updateBillOverride(activeDateEditBillNum, {
               chequeDate: date,
             });
+            setNotice('Cheque date saved');
           }
           setCustomerDatePickerVisible(false);
           setActiveDateEditBillNum(null);
         }}
       />
+
+      <Toast message={notice} onHide={() => setNotice('')} />
     </SafeAreaView>
   );
 }

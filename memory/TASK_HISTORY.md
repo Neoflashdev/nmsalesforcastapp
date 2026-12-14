@@ -209,3 +209,14 @@ Files Created:
 Files Modified:
 - app/(tabs)/_layout.tsx, package.json
 Important Notes: tsc, tests, Android bundle pass. SQL file not executed. Not tested on a phone.
+
+---
+
+Date: 2026-12-13
+Task: Cheque returns and part cash on cheque bills
+Summary: Returned cheque marking with partial/full collection; Partial Cash on cheque bills; cheque customers sorted by nearest date; total outstanding tile; fixed double ledger entry on cheque confirm and bank/A/C payments not counting in balances. Pushed to main (d07a589).
+Files Created:
+- supabase/sql/007_cheque_returns.sql, src/services/dbErrors.ts
+Files Modified:
+- app/credit-management.tsx, src/components/credit/*, src/hooks/*, src/services/ledger.ts, src/services/netWorth.ts, tests
+Important Notes: tsc, tests, Android bundle pass. Not tested on a phone.

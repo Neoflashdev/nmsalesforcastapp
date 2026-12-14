@@ -2,22 +2,36 @@ import React, { useState } from 'react';
 import { View, Text, StyleSheet, FlatList, TouchableOpacity, ActivityIndicator, ScrollView, TextInput, Modal, Alert } from 'react-native';
 import { useDashboardData } from '../../src/hooks/useDashboardData';
 import { theme } from '../../src/theme';
-import { MotiView } from 'moti';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { Search, X, TrendingUp, Plus, Check } from 'lucide-react-native';
+import { PressableScale, Segments } from '../../src/components/ui';
+import { Search, X, TrendingUp, Plus, Check, Store } from 'lucide-react-native';
 import { LineChart, BarChart } from 'react-native-gifted-charts';
 import { router } from 'expo-router';
+import { useSuppliers } from '../../src/hooks/useSuppliers';
+import { supplierIdsOf, productIdsOf } from '../../src/services/suppliers';
+import { SellersModal, ProductSellersModal } from '../../src/components/planner/SellerModals';
 
 const filters = [
   { id: 'all', label: 'All Items' },
-  { id: 'urgent', label: '🔴 Urgent' },
-  { id: 'soon', label: '🟡 Soon' },
-  { id: 'healthy', label: '🟢 Healthy' },
-  { id: 'overstock', label: '📦 Overstock' },
-  { id: 'dead', label: '🐢 Dead Stock' },
-  { id: 'growing', label: '📈 Growing' },
-  { id: 'season', label: '🗓️ Season' },
+  { id: 'urgent', label: 'Urgent' },
+  { id: 'soon', label: 'Soon' },
+  { id: 'healthy', label: 'Healthy' },
+  { id: 'overstock', label: 'Overstock' },
+  { id: 'dead', label: 'Dead stock' },
+  { id: 'growing', label: 'Growing' },
+  { id: 'season', label: 'Season' },
 ];
+
+// The planner's earlier colours: chips are blue, stock states keep their own
+const CHIP_BLUE = { color: '#2563eb', bg: '#eff6ff' };
+const STATE_COLORS: Record<string, { color: string; bg: string }> = {
+  urgent: { color: '#dc2626', bg: '#fef2f2' },
+  soon: { color: '#d97706', bg: '#fffbeb' },
+  healthy: { color: '#059669', bg: '#ecfdf5' },
+  overstock: { color: '#ea580c', bg: '#fff7ed' },
+  dead: { color: '#6b7280', bg: '#f3f4f6' },
+  growing: { color: '#0891b2', bg: '#ecfeff' },
+  season: { color: '#7c3aed', bg: '#f5f3ff' },
+};
 
 function chartData(item: any): { value: number; label: string; qty: number }[] {
   return item.monthlyHistory.map((h: any) => {
@@ -38,6 +52,10 @@ export default function ReorderScreen() {
   const [chartType, setChartType] = useState<'bar' | 'line'>('bar');
   const [orderQuantities, setOrderQuantities] = useState<Record<string, string>>({});
   const [editingQtyId, setEditingQtyId] = useState<string | null>(null);
+  const sellers = useSuppliers();
+  const [sellerFilter, setSellerFilter] = useState<string | null>(null);
+  const [sellersOpen, setSellersOpen] = useState(false);
+  const [assignItem, setAssignItem] = useState<any>(null);
 
   if (loading) {
     return (
@@ -65,6 +83,13 @@ export default function ReorderScreen() {
   const classes = Array.from(new Set<string>(calculations.map((c: any) => c.itemClass).filter(Boolean))).sort();
   if (classFilter !== 'all') items = items.filter((c: any) => c.itemClass === classFilter);
 
+  // a deleted seller must not keep the list filtered
+  const activeSeller = sellers.suppliers.some((s) => s.id === sellerFilter) ? sellerFilter : null;
+  if (activeSeller) {
+    const ids = new Set(productIdsOf(sellers.links, activeSeller));
+    items = items.filter((c: any) => ids.has(c.productId));
+  }
+
   // A-Fast first, then items that need an order, each by lowest days of cover
   const rank = (c: any) => (c.itemClass === 'A-Fast' ? 0 : c.orderQty > 0 ? 1 : 2);
   items = [...items].sort((a: any, b: any) => rank(a) - rank(b) || a.stockCoverage - b.stockCoverage || b.priorityScore - a.priorityScore);
@@ -74,35 +99,36 @@ export default function ReorderScreen() {
   const cartTotal = orderItems.reduce((s, i) => s + i.qty * i.lastCost, 0);
   const money = (v: number) => `Rs. ${Math.round(v).toLocaleString('en-US')}`;
 
-  const renderItem = ({ item, index }: { item: any, index: number }) => {
+  const renderItem = ({ item }: { item: any }) => {
     const isAdded = orderItems.some((oi) => oi.productId === item.productId);
+    const sellerIds = supplierIdsOf(sellers.links, item.productId);
+    const sellerNames = sellers.suppliers.filter((s) => sellerIds.includes(s.id)).map((s) => s.name).join(', ');
 
     return (
-      <TouchableOpacity onPress={() => setSelectedItem(item)} activeOpacity={0.8}>
-        <MotiView
-          from={{ opacity: 0, scale: 0.95 }}
-          animate={{ opacity: 1, scale: 1 }}
-          transition={{ type: 'timing', duration: 250, delay: Math.min(index * 30, 300) }}
-          style={styles.itemCard}
-        >
+      <PressableScale onPress={() => setSelectedItem(item)} style={styles.itemCard}>
           <View style={styles.itemHeader}>
             <Text style={styles.itemName}>{item.productName}</Text>
             <View style={{ flexDirection: 'row', gap: 4, alignItems: 'center' }}>
               <View style={[styles.statusBadge, { backgroundColor: item.confidenceLevel === 'High' ? theme.colors.greenBg : item.confidenceLevel === 'Medium' ? theme.colors.yellowBg : theme.colors.border }]}>
                 <Text style={[styles.statusText, { color: item.confidenceLevel === 'High' ? theme.colors.green : item.confidenceLevel === 'Medium' ? theme.colors.yellow : theme.colors.textSecondary }]}>
-                  {item.confidenceLevel === 'High' ? '🟢' : item.confidenceLevel === 'Medium' ? '🟡' : '⚪'} {item.confidenceLevel}
+                  {item.confidenceLevel} confidence
                 </Text>
               </View>
-              <View style={[styles.statusBadge, { backgroundColor: item.status === 'urgent' ? theme.colors.redBg : item.status === 'soon' ? theme.colors.yellowBg : theme.colors.greenBg }]}>
-                <Text style={[styles.statusText, { color: item.status === 'urgent' ? theme.colors.red : item.status === 'soon' ? theme.colors.yellow : theme.colors.green }]}>{item.statusLabel}</Text>
+              <View style={[styles.statusBadge, { backgroundColor: (STATE_COLORS[item.status] || STATE_COLORS.healthy).bg }]}>
+                <Text style={[styles.statusText, { color: (STATE_COLORS[item.status] || STATE_COLORS.healthy).color }]}>{item.statusLabel}</Text>
               </View>
             </View>
           </View>
 
           <Text style={[styles.statLabel, { marginBottom: theme.spacing.sm }]}>
             {item.itemClass} · {item.forecastMethod === 'AI' ? 'AI' : 'Baseline'}
-            {item.isSeason ? ` · 🗓️ Season (suggests ${item.seasonOrderQty})` : ''}
+            {item.isSeason ? ` · Season, suggests ${item.seasonOrderQty}` : ''}
           </Text>
+
+          <TouchableOpacity style={styles.sellerRow} onPress={() => setAssignItem(item)} activeOpacity={0.7}>
+            <Store size={14} color={theme.colors.blue} />
+            <Text style={styles.sellerText} numberOfLines={1}>{sellerNames || 'Choose seller'}</Text>
+          </TouchableOpacity>
 
           <View style={styles.statsRow}>
             {[
@@ -180,12 +206,9 @@ export default function ReorderScreen() {
                 <Text style={styles.qtyEditHintText}> ✎</Text>
               </TouchableOpacity>
             )}
-            <TouchableOpacity
-              style={[
-                styles.plusBtn,
-                isAdded && { backgroundColor: theme.colors.green }
-              ]}
-              activeOpacity={0.7}
+            <PressableScale
+              style={[styles.plusBtn, isAdded && { backgroundColor: theme.colors.green }]}
+              accessibilityRole="button"
               onPress={() => {
                 const enteredText = orderQuantities[item.productId];
                 const defaultQty = item.orderQty > 0 ? item.orderQty : 0;
@@ -197,39 +220,36 @@ export default function ReorderScreen() {
                 addToOrder(item, qty);
               }}
             >
-              {isAdded ? (
-                <Check size={16} color="#fff" />
-              ) : (
-                <Plus size={16} color="#fff" />
-              )}
-            </TouchableOpacity>
+              {isAdded ? <Check size={16} color="#fff" /> : <Plus size={16} color="#fff" />}
+              <Text style={styles.plusText}>{isAdded ? 'Added' : 'Add'}</Text>
+            </PressableScale>
 
-            <TouchableOpacity 
-              style={styles.chartIconBtn} 
+            <PressableScale
+              style={styles.chartIconBtn}
               onPress={() => { setChartType('bar'); setSelectedChartItem(item); }}
-              activeOpacity={0.7}
+              accessibilityRole="button"
+              accessibilityLabel="Sales chart"
             >
-              <TrendingUp size={16} color={theme.colors.blue} />
-            </TouchableOpacity>
+              <TrendingUp size={18} color={theme.colors.blue} />
+            </PressableScale>
           </View>
-        </MotiView>
-      </TouchableOpacity>
+      </PressableScale>
     );
   };
 
   return (
-    <SafeAreaView style={styles.container} edges={['top']}>
+    <View style={styles.container}>
       <View style={styles.header}>
-        <Text style={styles.title}>Purchase Planner <Text style={styles.countText}>— {items.length} items</Text></Text>
-        <Text style={styles.countText}>{selectedSector}</Text>
+        <Text style={styles.title}>Purchase Planner</Text>
+        <Text style={styles.headerSub}>{items.length} items · {selectedSector}</Text>
         <View style={styles.budgetBox}>
           <View style={styles.statBox}>
-            <Text style={styles.statLabel}>Suggested budget ({suggested.length} items shown)</Text>
-            <Text style={styles.statValue}>{money(budget)}</Text>
+            <Text style={styles.headerSub}>Suggested budget ({suggested.length} items)</Text>
+            <Text style={styles.budgetValue}>{money(budget)}</Text>
           </View>
           <View>
-            <Text style={styles.statLabel}>In Order Value cart</Text>
-            <Text style={[styles.statValue, { color: theme.colors.blue }]}>{money(cartTotal)}</Text>
+            <Text style={styles.headerSub}>In order cart</Text>
+            <Text style={styles.budgetValue}>{money(cartTotal)}</Text>
           </View>
         </View>
       </View>
@@ -252,17 +272,29 @@ export default function ReorderScreen() {
               <Text style={[styles.filterText, classFilter === c && styles.filterTextActive]}>{c === 'all' ? 'All Classes' : c}</Text>
             </TouchableOpacity>
           ))}
-        </ScrollView>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>
-          {filters.map(f => (
-            <TouchableOpacity
-              key={f.id}
-              style={[styles.filterChip, filter === f.id && styles.filterChipActive]}
-              onPress={() => setFilter(f.id)}
-            >
-              <Text style={[styles.filterText, filter === f.id && styles.filterTextActive]}>{f.label}</Text>
+          {sellers.suppliers.map(s => (
+            <TouchableOpacity key={s.id} style={[styles.filterChip, activeSeller === s.id && styles.filterChipActive]} onPress={() => setSellerFilter(activeSeller === s.id ? null : s.id)}>
+              <Text style={[styles.filterText, activeSeller === s.id && styles.filterTextActive]}>{s.name}</Text>
             </TouchableOpacity>
           ))}
+          <TouchableOpacity style={styles.filterChip} onPress={() => setSellersOpen(true)}>
+            <Text style={[styles.filterText, { color: CHIP_BLUE.color }]}>+ Sellers</Text>
+          </TouchableOpacity>
+        </ScrollView>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>
+          {filters.map(f => {
+            const tone = STATE_COLORS[f.id];
+            const on = filter === f.id;
+            return (
+              <TouchableOpacity
+                key={f.id}
+                style={[styles.filterChip, tone && { backgroundColor: tone.bg, borderColor: tone.bg }, on && (tone ? { backgroundColor: tone.color, borderColor: tone.color } : styles.filterChipActive)]}
+                onPress={() => setFilter(f.id)}
+              >
+                <Text style={[styles.filterText, tone && { color: tone.color }, on && styles.filterTextActive]}>{f.label}</Text>
+              </TouchableOpacity>
+            );
+          })}
         </ScrollView>
       </View>
 
@@ -271,7 +303,11 @@ export default function ReorderScreen() {
         keyExtractor={item => item.productId}
         renderItem={renderItem}
         contentContainerStyle={styles.list}
+        ListEmptyComponent={<Text style={[styles.emptyText, { textAlign: 'center' }]}>No items for these filters</Text>}
       />
+
+      {sellersOpen && <SellersModal store={sellers} products={calculations} onClose={() => setSellersOpen(false)} />}
+      {assignItem && <ProductSellersModal store={sellers} product={assignItem} onClose={() => setAssignItem(null)} />}
 
       <Modal visible={!!selectedItem} transparent animationType="slide">
         {selectedItem && (
@@ -320,11 +356,11 @@ export default function ReorderScreen() {
                     ['Last 90 Days', selectedItem.last90, ''],
                     ['Route Avg', selectedItem.routeAvgAll, selectedItem.routeCoverage+' routes'], 
                     ['Last 3 Visits', selectedItem.last3RouteAvg, 'avg'],
-                    ['Growth Rate', selectedItem.growthRate+'%', selectedItem.growthRate>0?'📈 Rising':selectedItem.growthRate<0?'📉':'→ Stable'],
+                    ['Growth Rate', selectedItem.growthRate+'%', selectedItem.growthRate>0?'Rising':selectedItem.growthRate<0?'Falling':'Stable'],
                     ['Frequency', selectedItem.frequency+'%', ''], 
                     ['Customer Coverage', selectedItem.customerCoverage, ''], 
                     ['Route Coverage', selectedItem.routeCoverage, 'routes'],
-                    ['Days Since Sale', selectedItem.daysSinceLastSale+'d', selectedItem.daysSinceLastSale>90?'🐢':selectedItem.daysSinceLastSale>30?'⚠️':'✅'],
+                    ['Days Since Sale', selectedItem.daysSinceLastSale+'d', selectedItem.daysSinceLastSale>90?'Very old':selectedItem.daysSinceLastSale>30?'Old':'Recent'],
                     ['Lead Time Demand', selectedItem.leadTimeDemand, '7 days'], 
                     ['Safety Stock', selectedItem.safetyStock, 'by class'], 
                     ['Reorder Point', selectedItem.reorderPoint, ''],
@@ -336,19 +372,19 @@ export default function ReorderScreen() {
                     ['GMROI', selectedItem.gmroi === null ? 'N/A' : selectedItem.gmroi+'x', 'yearly profit / stock'],
                     ['Weekly Demand', selectedItem.weeklyDemand.toFixed(1), selectedItem.activeWeeks+'/26 weeks sold'],
                     ['Last Year Window', selectedItem.lastYearSameWindowQty, 'next 4 weeks'],
-                    ['Season Order', selectedItem.seasonOrderQty, selectedItem.isSeason ? '🗓️ season' : 'no season'],
-                    ['Seasonal Index', selectedItem.seasonalIndex.toFixed(2), selectedItem.seasonalIndex>1.2?'📈':selectedItem.seasonalIndex<0.8?'📉':'Normal'],
+                    ['Season Order', selectedItem.seasonOrderQty, selectedItem.isSeason ? 'season' : 'no season'],
+                    ['Seasonal Index', selectedItem.seasonalIndex.toFixed(2), selectedItem.seasonalIndex>1.2?'High':selectedItem.seasonalIndex<0.8?'Low':'Normal'],
                     ['Next Month', selectedItem.nextMonthForecast, 'forecast'], 
                     ['AI Next Month', selectedItem.aiNextMonthForecast, 'AI forecast'],
-                    ['NM Score', selectedItem.smartScore+'/100', selectedItem.smartScore>70?'🌟':selectedItem.smartScore>40?'⭐':''],
-                    ['Health', selectedItem.healthScore+'/100', selectedItem.healthScore>70?'✅':selectedItem.healthScore>40?'⚠️':'🔴'],
+                    ['NM Score', selectedItem.smartScore+'/100', selectedItem.smartScore>70?'Strong':selectedItem.smartScore>40?'Fair':''],
+                    ['Health', selectedItem.healthScore+'/100', selectedItem.healthScore>70?'Good':selectedItem.healthScore>40?'Watch':'Poor'],
                     ['Priority', selectedItem.priorityScore, 'rank'], 
                     ['Best Forecast', selectedItem.forecastQty, selectedItem.forecastMethod === 'AI' ? 'method: AI' : 'method: 12-wk avg'],
                     ['AI Error', selectedItem.aiWape === null ? 'N/A' : Math.round(selectedItem.aiWape)+'%', 'WAPE, last 3 months'],
                     ['Avg Error', selectedItem.baselineWape === null ? 'N/A' : Math.round(selectedItem.baselineWape)+'%', 'WAPE, last 3 months'],
-                    ['Confidence', selectedItem.confidenceLevel, selectedItem.confidenceLevel === 'High' ? '🟢 High' : selectedItem.confidenceLevel === 'Medium' ? '🟡 Medium' : '⚪ Low'],
+                    ['Confidence', selectedItem.confidenceLevel, 'forecast'],
                     ['Stockout Date', selectedItem.stockoutDate || 'N/A', selectedItem.stockCoverage !== 999 ? Math.round(selectedItem.stockCoverage)+'d left' : 'Infinite'],
-                    ['Lost Sales Est', selectedItem.lostSalesEstimate > 0 ? '~'+selectedItem.lostSalesEstimate : '0', selectedItem.lostSalesEstimate > 0 ? '🚨 Est. missed units' : 'OK'],
+                    ['Lost Sales Est', selectedItem.lostSalesEstimate > 0 ? '~'+selectedItem.lostSalesEstimate : '0', selectedItem.lostSalesEstimate > 0 ? 'Est. missed units' : 'OK'],
                   ].map((m: any, i) => (
                     <View key={i} style={styles.metricItem}>
                       <Text style={styles.metricLabel}>{m[0]}</Text>
@@ -373,26 +409,19 @@ export default function ReorderScreen() {
                 </TouchableOpacity>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.modalTitle} numberOfLines={1}>{selectedChartItem.productName}</Text>
-                  <Text style={styles.modalSubtitle}>📊 Monthly Sales Qty (Last 12 Months)</Text>
+                  <Text style={styles.modalSubtitle}>Monthly Sales Qty (Last 12 Months)</Text>
                 </View>
               </View>
 
               <ScrollView style={{ padding: 20 }}>
                 {selectedChartItem.monthlyHistory && selectedChartItem.monthlyHistory.some((h: any) => h.qty > 0) ? (
                   <View style={styles.chartWrapper}>
-                    <View style={styles.chartTypes}>
-                      {(['bar', 'line'] as const).map((type) => (
-                        <TouchableOpacity
-                          key={type}
-                          style={[styles.filterChip, chartType === type && styles.filterChipActive]}
-                          onPress={() => setChartType(type)}
-                        >
-                          <Text style={[styles.filterText, chartType === type && { color: '#fff' }]}>
-                            {type === 'bar' ? 'Bar chart' : 'Line chart'}
-                          </Text>
-                        </TouchableOpacity>
-                      ))}
-                    </View>
+                    <Segments
+                      options={[{ id: 'bar', label: 'Bar chart' }, { id: 'line', label: 'Line chart' }]}
+                      value={chartType}
+                      onChange={setChartType}
+                      style={styles.chartTypes}
+                    />
                     {chartType === 'bar' ? (
                       <BarChart
                         data={chartData(selectedChartItem).map((d) => ({
@@ -423,7 +452,7 @@ export default function ReorderScreen() {
                       thickness={3}
                       dataPointsColor={theme.colors.blue}
                       pointerConfig={{
-                        pointerStripColor: 'rgba(37, 99, 235, 0.2)',
+                        pointerStripColor: 'rgba(15, 110, 86, 0.2)',
                         pointerStripWidth: 2,
                         pointerColor: theme.colors.blue,
                         radius: 8,
@@ -440,7 +469,7 @@ export default function ReorderScreen() {
                               width: 120,
                               justifyContent: 'center',
                               backgroundColor: theme.colors.card,
-                              borderRadius: 8,
+                              borderRadius: theme.radius.sm,
                               padding: 8,
                               borderWidth: 1,
                               borderColor: theme.colors.border,
@@ -497,17 +526,19 @@ export default function ReorderScreen() {
           </View>
         )}
       </Modal>
-    </SafeAreaView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  chartTypes: { flexDirection: 'row', gap: 8, alignSelf: 'flex-start', marginBottom: 16 },
+  chartTypes: { alignSelf: 'stretch', marginBottom: 16 },
   barValue: { fontFamily: 'Inter_600SemiBold', fontSize: 9, color: theme.colors.text, textAlign: 'center', width: 36, marginLeft: -6, marginBottom: 2 },
   container: { flex: 1, backgroundColor: theme.colors.background },
-  header: { padding: theme.spacing.md, paddingBottom: theme.spacing.sm },
-  title: { fontSize: 24, fontFamily: 'Inter_700Bold', color: theme.colors.text },
+  header: { backgroundColor: theme.colors.brand, paddingHorizontal: theme.spacing.md, paddingBottom: theme.spacing.md, borderBottomLeftRadius: 32, borderBottomRightRadius: 32, marginBottom: theme.spacing.md },
+  title: { fontSize: 20, fontFamily: 'Inter_700Bold', color: '#ffffff' },
+  headerSub: { fontSize: 11, fontFamily: 'Inter_500Medium', color: theme.colors.brandSub },
+  budgetValue: { fontSize: 18, fontFamily: 'Inter_700Bold', color: '#ffffff', fontVariant: ['tabular-nums'] },
   countText: { fontSize: 14, fontFamily: 'Inter_400Regular', color: theme.colors.textSecondary },
   filtersWrapper: { borderBottomWidth: 1, borderBottomColor: theme.colors.border, backgroundColor: theme.colors.card },
   filters: { padding: theme.spacing.md, gap: theme.spacing.sm },
@@ -520,8 +551,8 @@ const styles = StyleSheet.create({
     borderColor: theme.colors.border,
   },
   filterChipActive: {
-    backgroundColor: theme.colors.blue,
-    borderColor: theme.colors.blue,
+    backgroundColor: CHIP_BLUE.color,
+    borderColor: CHIP_BLUE.color,
   },
   filterText: {
     fontFamily: 'Inter_500Medium',
@@ -531,7 +562,7 @@ const styles = StyleSheet.create({
   filterTextActive: {
     color: '#fff',
   },
-  budgetBox: { flexDirection: 'row', backgroundColor: theme.colors.blueBg, borderRadius: theme.radius.md, padding: 12, marginTop: theme.spacing.sm },
+  budgetBox: { flexDirection: 'row', backgroundColor: 'rgba(255,255,255,0.08)', borderRadius: theme.radius.md, padding: 12, marginTop: theme.spacing.sm },
   list: { padding: theme.spacing.md, paddingBottom: 100 },
   itemCard: {
     backgroundColor: theme.colors.card,
@@ -544,6 +575,8 @@ const styles = StyleSheet.create({
   itemName: { fontFamily: 'Inter_600SemiBold', fontSize: 16, color: theme.colors.text, flex: 1, marginRight: 8 },
   statusBadge: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: theme.radius.sm },
   statusText: { fontFamily: 'Inter_600SemiBold', fontSize: 11 },
+  sellerRow: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingBottom: theme.spacing.sm },
+  sellerText: { flex: 1, fontFamily: 'Inter_600SemiBold', fontSize: 12, color: theme.colors.blue },
   statsRow: { flexDirection: 'row', borderTopWidth: 1, borderTopColor: theme.colors.border, paddingTop: theme.spacing.sm },
   salesRow: { flexDirection: 'row', borderTopWidth: 1, borderTopColor: theme.colors.border, paddingTop: theme.spacing.sm, marginTop: theme.spacing.sm },
   statBox: { flex: 1 },
@@ -566,10 +599,10 @@ const styles = StyleSheet.create({
   },
   orderInput: {
     flex: 1,
-    height: 32,
+    height: 36,
     borderWidth: 1,
     borderColor: theme.colors.border,
-    borderRadius: 6,
+    borderRadius: theme.radius.sm,
     paddingHorizontal: 4,
     fontFamily: 'Inter_600SemiBold',
     fontSize: 12,
@@ -579,10 +612,10 @@ const styles = StyleSheet.create({
   },
   qtyValueBtn: {
     flex: 1,
-    height: 32,
+    height: 36,
     borderWidth: 1,
     borderColor: theme.colors.border,
-    borderRadius: 6,
+    borderRadius: theme.radius.sm,
     backgroundColor: theme.colors.blueBg,
     flexDirection: 'row',
     alignItems: 'center',
@@ -599,28 +632,9 @@ const styles = StyleSheet.create({
     color: theme.colors.blue,
     opacity: 0.8,
   },
-  plusBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: theme.colors.blue,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginLeft: 12,
-    ...theme.shadows.sm,
-  },
-  chartIconBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: theme.colors.blueBg,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-    marginLeft: 12,
-    ...theme.shadows.sm,
-  },
+  plusBtn: { height: 36, paddingHorizontal: 14, flexDirection: 'row', gap: 4, borderRadius: theme.radius.full, backgroundColor: theme.colors.blue, alignItems: 'center', justifyContent: 'center', marginLeft: 10 },
+  plusText: { fontFamily: 'Inter_600SemiBold', fontSize: 12, color: '#fff' },
+  chartIconBtn: { width: 36, height: 36, borderRadius: theme.radius.full, backgroundColor: theme.colors.blueBg, alignItems: 'center', justifyContent: 'center', marginLeft: 8 },
   chartWrapper: {
     alignItems: 'center',
     justifyContent: 'center',

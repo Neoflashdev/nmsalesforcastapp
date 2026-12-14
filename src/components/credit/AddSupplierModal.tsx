@@ -12,6 +12,7 @@ import {
   Alert,
   Switch,
   Modal,
+  ScrollView,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useDashboardData, SupplierCredit, SupplierCheque } from '../../hooks/useDashboardData';
@@ -41,10 +42,21 @@ import {
 } from 'lucide-react-native';
 import { styles } from './styles';
 import CustomCalendarModal from './CustomCalendarModal';
+import { Button } from '../ui';
+import { useSuppliers } from '../../hooks/useSuppliers';
+import { matchingSuppliers } from '../../services/suppliers';
 
-/** Moved unchanged from app/credit-management.tsx. */
+/** Moved from app/credit-management.tsx. */
 export default function AddSupplierModal(props: any) {
-  const { addSupplierModalVisible, handleAddSupplierItem, newSupplierAmount, newSupplierBillNum, newSupplierDate, newSupplierName, setAddSupplierModalVisible, setNewSupplierAmount, setNewSupplierBillNum, setNewSupplierName, setSupplierDatePickerVisible, supplierActiveTab } = props;
+  const { addSupplierModalVisible, handleAddSupplierItem, newSupplierAmount, newSupplierBillNum, newSupplierDate, newSupplierName, setAddSupplierModalVisible, setNewSupplierAmount, setNewSupplierBillNum, setNewSupplierName, setSupplierDatePickerVisible, supplierActiveTab, saving } = props;
+  // Names from Purchase Planner's wholesale sellers; any other name can still be typed
+  const { suppliers } = useSuppliers();
+  const [listOpen, setListOpen] = useState(false);
+  const matches = matchingSuppliers(suppliers, newSupplierName);
+  useEffect(() => {
+    if (!addSupplierModalVisible) setListOpen(false);
+  }, [addSupplierModalVisible]);
+
   return (
     <>
     {/* ── Add Supplier Credit / Cheque Modal ── */}
@@ -89,14 +101,42 @@ export default function AddSupplierModal(props: any) {
             {/* Supplier Name */}
             <View style={styles.formFieldGroup}>
               <Text style={styles.formFieldLabel}>Supplier Name</Text>
-              <TextInput
-                style={styles.formFieldInput}
-                placeholder="e.g. Distributor ABC"
-                placeholderTextColor={theme.colors.textSecondary}
-                value={newSupplierName}
-                onChangeText={setNewSupplierName}
-                autoCapitalize="words"
-              />
+              <View style={styles.sellerNameRow}>
+                <TextInput
+                  style={[styles.formFieldInput, styles.sellerNameInput]}
+                  placeholder={suppliers.length > 0 ? 'Choose or type a name' : 'e.g. Distributor ABC'}
+                  placeholderTextColor={theme.colors.textSecondary}
+                  value={newSupplierName}
+                  onChangeText={(text) => { setNewSupplierName(text); setListOpen(true); }}
+                  onFocus={() => setListOpen(true)}
+                  autoCapitalize="words"
+                />
+                {suppliers.length > 0 && (
+                  <TouchableOpacity
+                    style={styles.sellerToggle}
+                    onPress={() => setListOpen(!listOpen)}
+                    accessibilityLabel="Show wholesale sellers"
+                  >
+                    {listOpen
+                      ? <ChevronUp size={18} color={theme.colors.blue} />
+                      : <ChevronDown size={18} color={theme.colors.blue} />}
+                  </TouchableOpacity>
+                )}
+              </View>
+              {listOpen && matches.length > 0 && (
+                <ScrollView style={styles.sellerList} keyboardShouldPersistTaps="handled" nestedScrollEnabled>
+                  {matches.map((s) => (
+                    <TouchableOpacity
+                      key={s.id}
+                      style={styles.sellerOption}
+                      onPress={() => { setNewSupplierName(s.name); setListOpen(false); }}
+                    >
+                      <Text style={styles.sellerOptionText}>{s.name}</Text>
+                      {s.name === newSupplierName && <Check size={16} color={theme.colors.blue} />}
+                    </TouchableOpacity>
+                  ))}
+                </ScrollView>
+              )}
             </View>
 
             {/* Bill / Cheque Number */}
@@ -110,6 +150,7 @@ export default function AddSupplierModal(props: any) {
                 placeholderTextColor={theme.colors.textSecondary}
                 value={newSupplierBillNum}
                 onChangeText={setNewSupplierBillNum}
+                onFocus={() => setListOpen(false)}
                 autoCapitalize="characters"
               />
             </View>
@@ -134,6 +175,7 @@ export default function AddSupplierModal(props: any) {
                   keyboardType="numeric"
                   value={newSupplierAmount}
                   onChangeText={setNewSupplierAmount}
+                  onFocus={() => setListOpen(false)}
                 />
               </View>
             </View>
@@ -159,19 +201,13 @@ export default function AddSupplierModal(props: any) {
             </View>
 
             {/* Submit */}
-            <TouchableOpacity
-              style={[
-                styles.supplierModalSubmitBtn,
-                { backgroundColor: supplierActiveTab === 'Credit' ? theme.colors.blue : theme.colors.orange }
-              ]}
+            <Button
+              label={supplierActiveTab === 'Credit' ? 'Add Credit Bill' : 'Add Cheque Record'}
+              icon={Plus}
+              loading={saving}
               onPress={handleAddSupplierItem}
-              activeOpacity={0.8}
-            >
-              <Plus size={18} color="#ffffff" style={{ marginRight: 8 }} />
-              <Text style={styles.supplierModalSubmitText}>
-                {supplierActiveTab === 'Credit' ? 'Add Credit Bill' : 'Add Cheque Record'}
-              </Text>
-            </TouchableOpacity>
+              style={[styles.supplierModalSubmitBtn, supplierActiveTab !== 'Credit' && { backgroundColor: theme.colors.orange }]}
+            />
 
           </View>
         </MotiView>

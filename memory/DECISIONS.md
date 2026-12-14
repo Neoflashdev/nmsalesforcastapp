@@ -136,3 +136,10 @@ Date: 2026-12-08
 Decision: The per-working-day baseline was NOT shipped. Rolling 21-day backtest on Fast items (45 weekly cutoffs): OLD calendar WAPE 65.5% bias +19%, NEW working-day WAPE 74.1% bias +30%.
 Reason: User's rule: do not ship if NEW is worse. Months with many sales in few worked days (April 2026) inflate the later working-day rate.
 Impact: App behaviour unchanged. workingRate (forecast.ts) and working_rate / rolling_backtest (scratch/forecast_eval.py) exist but nothing in the app uses them.
+
+---
+
+Date: 2026-12-13
+Decision: A returned cheque is a row in the new table cheque_returns. Money received uses credit_cheque_tracking.paid_amount, both for the cash part of a cheque bill and for collecting a returned cheque. Cheque pending = total - paid_amount.
+Reason: User asked for return marking and part cash; a new table avoids altering existing ones.
+Impact: supabase/sql/007_cheque_returns.sql; ledger.ts and netWorth.ts use the remaining amount.

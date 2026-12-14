@@ -6,8 +6,6 @@ import {
   FlatList,
   TextInput,
   TouchableOpacity,
-  SafeAreaView,
-  StatusBar,
   ActivityIndicator,
   Alert,
   ScrollView,
@@ -50,6 +48,9 @@ import CategoryDonutChart from '../src/components/cash/CategoryDonutChart';
 import CustomCalendarModal from '../src/components/cash/CustomCalendarModal';
 import TransactionModal from '../src/components/cash/TransactionModal';
 import TransferModal from '../src/components/cash/TransferModal';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Toast } from '../src/components/ui';
+import { isPotRow } from '../src/services/savings';
 import CategoriesModal from '../src/components/cash/CategoriesModal';
 import FixedExpensesModal from '../src/components/cash/FixedExpensesModal';
 import EditAccountModal from '../src/components/cash/EditAccountModal';
@@ -62,6 +63,7 @@ const screenWidth = Dimensions.get('window').width;
 
 
 export default function CashManagementScreen() {
+  const insets = useSafeAreaInsets();
   const router = useRouter();
   
   const {
@@ -120,6 +122,8 @@ export default function CashManagementScreen() {
   const [editingAccountName, setEditingAccountName] = useState('');
   const [editingAccountBalance, setEditingAccountBalance] = useState('');
 
+  const [notice, setNotice] = useState('');
+
   // Transfer State
   const [transferModalVisible, setTransferModalVisible] = useState(false);
   const [transferFromAccount, setTransferFromAccount] = useState<'cash_on_hand' | 'bank_1' | 'bank_2' | 'ac_account'>('cash_on_hand');
@@ -128,11 +132,21 @@ export default function CashManagementScreen() {
   const [transferDate, setTransferDate] = useState(new Date().toLocaleDateString('en-CA'));
   const [transferDescription, setTransferDescription] = useState('');
 
-  // Button click feedback (prevents duplicate tap, shows visual confirmation)
-  const [clickedButton, setClickedButton] = useState<string | null>(null);
-  const markClicked = (key: string) => {
-    setClickedButton(key);
-    setTimeout(() => setClickedButton(null), 1500);
+  // The button being worked on shows a spinner and nothing else can be saved
+  const [busy, setBusy] = useState<string | null>(null);
+  const runBusy = async (key: string, work: () => void | Promise<void>, done?: string) => {
+    if (busy) return;
+    setBusy(key);
+    // saving is instant, so hold the spinner long enough to be seen
+    await new Promise(resolve => setTimeout(resolve, 350));
+    try {
+      await work();
+      if (done) setNotice(done);
+    } catch (e: any) {
+      Alert.alert('Error', e.message || 'Could not save.');
+    } finally {
+      setBusy(null);
+    }
   };
   const [isInitializing, setIsInitializing] = useState(false);
 
@@ -276,16 +290,15 @@ export default function CashManagementScreen() {
       return;
     }
 
-    // Visual feedback first, then close modal
-    markClicked('save_tx');
-    setTimeout(() => setTxModalVisible(false), 120); // brief flash before closing
-
-    // These hooks now update state synchronously and persist/sync in background
-    if (txId) {
-      updateCashTransaction(txId, txDate, txType, txAccount, amtVal, txCategory, txDescription);
-    } else {
-      addCashTransaction(txDate, txType, txAccount, amtVal, txCategory, txDescription);
-    }
+    runBusy('save_tx', () => {
+      // These hooks update state at once and persist/sync in background
+      if (txId) {
+        updateCashTransaction(txId, txDate, txType, txAccount, amtVal, txCategory, txDescription);
+      } else {
+        addCashTransaction(txDate, txType, txAccount, amtVal, txCategory, txDescription);
+      }
+      setTxModalVisible(false);
+    }, txId ? 'Transaction updated' : 'Transaction saved');
   };
 
   const handleSaveTransfer = () => {
@@ -305,15 +318,9 @@ export default function CashManagementScreen() {
       return;
     }
 
-    markClicked('save_transfer');
-    setTimeout(() => {
-      setTransferModalVisible(false);
-      setTransferAmount('');
-      setTransferDescription('');
-    }, 120);
-
     const desc = transferDescription || `Transfer from ${getAccountLabel(transferFromAccount)} to ${getAccountLabel(transferToAccount)}`;
 
+    runBusy('save_transfer', () => {
     // Add both transactions as a batch to avoid React state update race conditions
     addCashTransactions([
       {
@@ -333,6 +340,10 @@ export default function CashManagementScreen() {
         description: desc
       }
     ]);
+    setTransferModalVisible(false);
+    setTransferAmount('');
+    setTransferDescription('');
+    }, 'Transfer saved');
   };
 
   const handleDeleteTransaction = (id: string, desc: string, isAuto: boolean) => {
@@ -349,13 +360,7 @@ export default function CashManagementScreen() {
         {
           text: 'Delete',
           style: 'destructive',
-          onPress: async () => {
-            try {
-              await deleteCashTransaction(id);
-            } catch (e: any) {
-              Alert.alert('Error', e.message || 'Could not delete transaction.');
-            }
-          }
+          onPress: () => runBusy(`tx:${id}`, () => deleteCashTransaction(id), 'Transaction deleted')
         }
       ]
     );
@@ -373,9 +378,10 @@ export default function CashManagementScreen() {
       return;
     }
 
-    setNewCategoryName(''); // Clear input instantly
-    const updated = [...currentCats, name];
-    updateExpenseCategories(updated); // instant — persists/syncs in background
+    runBusy('add_category', () => {
+      updateExpenseCategories([...currentCats, name]); // persists/syncs in background
+      setNewCategoryName('');
+    });
   };
 
   const handleDeleteCategory = (catName: string) => {
@@ -387,15 +393,7 @@ export default function CashManagementScreen() {
         {
           text: 'Delete',
           style: 'destructive',
-          onPress: async () => {
-            try {
-              const currentCats = cashConfig?.categories || [];
-              const updated = currentCats.filter(c => c !== catName);
-              await updateExpenseCategories(updated);
-            } catch (e: any) {
-              Alert.alert('Error', e.message || 'Could not delete category.');
-            }
-          }
+          onPress: () => runBusy(`cat:${catName}`, () => updateExpenseCategories((cashConfig?.categories || []).filter(c => c !== catName)))
         }
       ]
     );
@@ -429,17 +427,18 @@ export default function CashManagementScreen() {
       month: currentMonthPrefix
     };
 
-    setFixedExpenseName('');
-    setFixedExpenseAmount('');
-    setFixedExpensePayDate(new Date().toLocaleDateString('en-CA'));
-
-    updateFixedExpenses([...currentList, newItem]);
+    runBusy('add_fixed', () => {
+      updateFixedExpenses([...currentList, newItem]);
+      setFixedExpenseName('');
+      setFixedExpenseAmount('');
+      setFixedExpensePayDate(new Date().toLocaleDateString('en-CA'));
+    });
   };
 
   const handleDeleteFixedExpense = (id: string) => {
     const currentList = cashConfig?.fixed_expenses || [];
     const updated = currentList.filter(item => item.id !== id);
-    updateFixedExpenses(updated);
+    runBusy(`fixed:${id}`, () => updateFixedExpenses(updated));
   };
 
   const handlePayFixedExpense = (expense: FixedExpense) => {
@@ -522,9 +521,7 @@ export default function CashManagementScreen() {
       return;
     }
 
-    // Visual feedback first, then close modal
-    markClicked('save_account');
-    setTimeout(() => setSingleAccountModalVisible(false), 120);
+    runBusy('save_account', () => {
 
     // Rename if changed — instant (persists/syncs in background)
     let newCashName = cashConfig?.cash_on_hand_name || 'Cash on Hand';
@@ -561,6 +558,8 @@ export default function CashManagementScreen() {
       const todayStr = new Date().toLocaleDateString('en-CA');
       addCashTransaction(todayStr, 'adjustment', editingAccountKey, diff, 'Adjustment', 'Manual balance adjustment');
     }
+    setSingleAccountModalVisible(false);
+    }, 'Account saved');
   };
 
   // Calculations for charts/summaries
@@ -582,7 +581,8 @@ export default function CashManagementScreen() {
 
   // Filtered transactions
   const getFilteredTransactions = () => {
-    let list = [...cashTransactions];
+    // the rows that only hold a savings name are not money movements
+    let list = cashTransactions.filter(t => !isPotRow(t));
     
     // Sort by date desc, then by created_at desc if available
     list.sort((a, b) => {
@@ -651,21 +651,21 @@ export default function CashManagementScreen() {
 
   if (loading) {
     return (
-      <SafeAreaView style={styles.safeArea}>
+      <View style={styles.safeArea}>
         <View style={styles.center}>
           <ActivityIndicator size="large" color={theme.colors.blue} />
           <Text style={styles.loadingText}>Loading Ledger Data...</Text>
         </View>
-      </SafeAreaView>
+      </View>
     );
   }
 
   if (error) {
     return (
-      <SafeAreaView style={styles.safeArea}>
-        <View style={styles.header}>
+      <View style={styles.safeArea}>
+        <View style={[styles.header, { paddingTop: insets.top, height: 56 + insets.top }]}>
           <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
-            <ArrowLeft color={theme.colors.text} size={24} />
+            <ArrowLeft color="#ffffff" size={24} />
           </TouchableOpacity>
           <Text style={styles.headerTitle}>Cash Management</Text>
           <View style={{ width: 40 }} />
@@ -676,18 +676,17 @@ export default function CashManagementScreen() {
             <Text style={styles.retryText}>Retry</Text>
           </TouchableOpacity>
         </View>
-      </SafeAreaView>
+      </View>
     );
   }
 
   // Render initialization form if cash configuration is not initialized
   if (!cashConfig || !cashConfig.is_initialized) {
     return (
-      <SafeAreaView style={styles.safeArea}>
-        <StatusBar barStyle="dark-content" backgroundColor={theme.colors.background} />
-        <View style={styles.header}>
+      <View style={styles.safeArea}>
+        <View style={[styles.header, { paddingTop: insets.top, height: 56 + insets.top }]}>
           <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
-            <ArrowLeft color={theme.colors.text} size={24} />
+            <ArrowLeft color="#ffffff" size={24} />
           </TouchableOpacity>
           <Text style={styles.headerTitle}>Ledger Setup</Text>
           <View style={{ width: 40 }} />
@@ -775,7 +774,7 @@ export default function CashManagementScreen() {
             </TouchableOpacity>
           </MotiView>
         </ScrollView>
-      </SafeAreaView>
+      </View>
     );
   }
 
@@ -912,8 +911,9 @@ export default function CashManagementScreen() {
     }
 
     const performAdd = async () => {
+      setBusy('add_sales');
+      await new Promise(resolve => setTimeout(resolve, 350));
       try {
-        markClicked('add_sales');
         const txsToInsert = [];
         if (todayCashSalesAmount > 0) {
           txsToInsert.push({
@@ -944,6 +944,8 @@ export default function CashManagementScreen() {
         }
       } catch (e: any) {
         Alert.alert('Error', e.message || 'Failed to add sales transactions.');
+      } finally {
+        setBusy(null);
       }
     };
 
@@ -959,17 +961,15 @@ export default function CashManagementScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <StatusBar barStyle="dark-content" backgroundColor={theme.colors.background} />
-
+    <View style={styles.safeArea}>
       {/* Header */}
-      <View style={styles.header}>
+      <View style={[styles.header, { paddingTop: insets.top, height: 56 + insets.top }]}>
         <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
-          <ArrowLeft color={theme.colors.text} size={24} />
+          <ArrowLeft color="#ffffff" size={24} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Cash Management</Text>
         <TouchableOpacity style={styles.settingsButton} onPress={() => setCatModalVisible(true)}>
-          <Settings color={theme.colors.text} size={22} />
+          <Settings color="#ffffff" size={22} />
         </TouchableOpacity>
       </View>
 
@@ -999,17 +999,17 @@ export default function CashManagementScreen() {
         </MotiView>
       )}
 
-      <CashMainList {...{ activeTxPage, allFilteredTx, cashBalances, cashTransactions, categoryExpenses, currentMonthFixedExpenses, formatCurrency, getAccountLabel, getTxTypeColor, getTxTypeLabel, handleDeleteTransaction, handleOpenDailyStats, handlePayFixedExpense, openEditModal, openSingleAccountModal, paginatedTransactions, prevMonthEndBalance, profitStats, selectedAccountFilter, selectedDateFilter, selectedTypeFilter, setDatePickerVisible, setFixedModalVisible, setSelectedAccountFilter, setSelectedDateFilter, setSelectedTypeFilter, setStatsDatePickerVisible, setTxCurrentPage, statsDate, totalExpensesSum, totalTxPages }} />
+      <CashMainList {...{ onSavingsDone: setNotice, busy, activeTxPage, allFilteredTx, cashBalances, cashTransactions, categoryExpenses, currentMonthFixedExpenses, formatCurrency, getAccountLabel, getTxTypeColor, getTxTypeLabel, handleDeleteTransaction, handleOpenDailyStats, handlePayFixedExpense, openEditModal, openSingleAccountModal, paginatedTransactions, prevMonthEndBalance, profitStats, selectedAccountFilter, selectedDateFilter, selectedTypeFilter, setDatePickerVisible, setFixedModalVisible, setSelectedAccountFilter, setSelectedDateFilter, setSelectedTypeFilter, setStatsDatePickerVisible, setTxCurrentPage, statsDate, totalExpensesSum, totalTxPages }} />
 
-      <TransactionModal {...{ cashConfig, clickedButton, getAccountLabel, handleSaveTransaction, handleSetTxType, setTxAccount, setTxAmount, setTxCategory, setTxDate, setTxDescription, setTxModalVisible, txAccount, txAmount, txCategory, txDate, txDescription, txId, txModalVisible, txType }} />
+      <TransactionModal {...{ cashConfig, busy, getAccountLabel, handleSaveTransaction, handleSetTxType, setTxAccount, setTxAmount, setTxCategory, setTxDate, setTxDescription, setTxModalVisible, txAccount, txAmount, txCategory, txDate, txDescription, txId, txModalVisible, txType }} />
 
-      <TransferModal {...{ clickedButton, getAccountLabel, handleSaveTransfer, setTransferAmount, setTransferDate, setTransferDescription, setTransferFromAccount, setTransferModalVisible, setTransferToAccount, transferAmount, transferDate, transferDescription, transferFromAccount, transferModalVisible, transferToAccount }} />
+      <TransferModal {...{ busy, getAccountLabel, handleSaveTransfer, setTransferAmount, setTransferDate, setTransferDescription, setTransferFromAccount, setTransferModalVisible, setTransferToAccount, transferAmount, transferDate, transferDescription, transferFromAccount, transferModalVisible, transferToAccount }} />
 
-      <CategoriesModal {...{ cashConfig, catModalVisible, handleAddCategory, handleDeleteCategory, newCategoryName, setCatModalVisible, setNewCategoryName }} />
+      <CategoriesModal {...{ busy, cashConfig, catModalVisible, handleAddCategory, handleDeleteCategory, newCategoryName, setCatModalVisible, setNewCategoryName }} />
 
-      <FixedExpensesModal {...{ currentMonthFixedExpenses, fixedExpenseAmount, fixedExpenseName, fixedExpensePayDate, fixedModalVisible, handleAddFixedExpense, handleDeleteFixedExpense, setFixedDatePickerVisible, setFixedExpenseAmount, setFixedExpenseName, setFixedModalVisible }} />
+      <FixedExpensesModal {...{ busy, currentMonthFixedExpenses, fixedExpenseAmount, fixedExpenseName, fixedExpensePayDate, fixedModalVisible, handleAddFixedExpense, handleDeleteFixedExpense, setFixedDatePickerVisible, setFixedExpenseAmount, setFixedExpenseName, setFixedModalVisible }} />
 
-      <EditAccountModal {...{ clickedButton, editingAccountBalance, editingAccountKey, editingAccountName, handleSaveSingleAccount, setEditingAccountBalance, setEditingAccountName, setSingleAccountModalVisible, singleAccountModalVisible }} />
+      <EditAccountModal {...{ busy, editingAccountBalance, editingAccountKey, editingAccountName, handleSaveSingleAccount, setEditingAccountBalance, setEditingAccountName, setSingleAccountModalVisible, singleAccountModalVisible }} />
 
       <CustomCalendarModal
         visible={datePickerVisible}
@@ -1042,7 +1042,7 @@ export default function CashManagementScreen() {
         }}
       />
 
-      <DailyStatsModal {...{ formatCurrency, handleAddSales, isTodaySalesAdded, setStatsModalVisible, statsModalVisible, todayStats }} />
+      <DailyStatsModal {...{ busy, formatCurrency, handleAddSales, isTodaySalesAdded, setStatsModalVisible, statsModalVisible, todayStats }} />
 
       {/* Floating Action Button & Speed Dial Overlay */}
       {fabOpen && (
@@ -1093,6 +1093,8 @@ export default function CashManagementScreen() {
         </View>
       )}
 
+      <Toast message={notice} onHide={() => setNotice('')} />
+
       {/* Main Floating Action Button */}
       <View style={styles.fabMainContainer}>
         <TouchableOpacity
@@ -1109,6 +1111,6 @@ export default function CashManagementScreen() {
           </MotiView>
         </TouchableOpacity>
       </View>
-    </SafeAreaView>
+    </View>
   );
 }

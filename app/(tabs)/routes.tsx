@@ -202,7 +202,7 @@ export default function RoutesScreen() {
                       thickness={3}
                       dataPointsColor={theme.colors.blue}
                       pointerConfig={{
-                        pointerStripColor: 'rgba(37, 99, 235, 0.2)',
+                        pointerStripColor: 'rgba(15, 110, 86, 0.2)',
                         pointerStripWidth: 2,
                         pointerColor: theme.colors.blue,
                         radius: 8,

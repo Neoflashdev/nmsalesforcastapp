@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useMemo } from 'react';
 import { fetchAll, supabase } from '../services/supabase';
 import { loadLiveRows } from '../services/dataLoader';
 import { computeAll, applyOrderPlan } from '../services/calculations';
@@ -9,7 +9,7 @@ import { stockValueAtCost, receivables, supplierOwed, round2 } from '../services
 
 import { isMissingTable } from '../services/dbErrors';
 import { CASH_CONFIG_FILE, CASH_TRANSACTIONS_FILE, CASH_SYNC_QUEUE_FILE, SYNC_QUEUE_FILE } from './storageFiles';
-import { getMonthMetricsExact, getMonthMetricsExactMTD, getLocalISODate } from '../services/dashboardHelpers';
+import { getLocalISODate } from '../services/dashboardHelpers';
 import { customerMetrics } from '../services/customerMetrics';
 import { routeVisitForecastsFor } from '../services/routeForecasts';
 import { creditAndCheques, cashBalances } from '../services/ledger';
@@ -28,7 +28,6 @@ export function DashboardDataProvider({ children }: { children: React.ReactNode 
     monthlyBreakdown: [],
     routeList: [],
     kpis: null,
-    monthlyKPIs: null,
     topProfitProducts: [],
     topMarginProducts: [],
     topRevenueCustomers: [],
@@ -295,7 +294,8 @@ export function DashboardDataProvider({ children }: { children: React.ReactNode 
         routes,
         returnDetails,
         trackingRecords,
-        forecastRows
+        forecastRows,
+        fetchedAt: new Date().toLocaleString() // when the database was read, not when figures were recalculated
       });
 
       // Try to auto-sync offline queues
@@ -402,59 +402,6 @@ export function DashboardDataProvider({ children }: { children: React.ReactNode 
 
       const routeList = filteredRoutes.map((r: any) => ({ id: r.id, name: r.route_name, sector: r.sector }));
 
-      // Find latest month key in filteredHeaders
-      let latestMonthKey = '';
-      if (filteredHeaders.length > 0) {
-        latestMonthKey = filteredHeaders.reduce((max: string, h: any) => {
-          const m = (h.date || h.created_at).substring(0, 7);
-          return m > max ? m : max;
-        }, '');
-      }
-      
-      const today = new Date();
-      const tYear = today.getFullYear();
-      const tMonth = String(today.getMonth() + 1).padStart(2, '0');
-      const thisMonthCalendarKey = `${tYear}-${tMonth}`;
-      
-      if (!latestMonthKey) {
-        latestMonthKey = thisMonthCalendarKey;
-      }
-
-      // Parse latestMonthKey to get date object for previous month
-      const parts = latestMonthKey.split('-');
-      const latestYear = parseInt(parts[0], 10);
-      const latestMonth = parseInt(parts[1], 10);
-      const latestMonthDate = new Date(latestYear, latestMonth - 1, 1);
-      
-      const prevMonthDate = new Date(latestMonthDate.getFullYear(), latestMonthDate.getMonth() - 1, 1);
-      const prevYear = prevMonthDate.getFullYear();
-      const prevMonth = String(prevMonthDate.getMonth() + 1).padStart(2, '0');
-      const prevMonthKey = `${prevYear}-${prevMonth}`;
-
-      const thisMonthMetrics = getMonthMetricsExact(latestMonthKey, filteredHeaders, filteredDetails);
-      const prevMonthFullMetrics = getMonthMetricsExact(prevMonthKey, filteredHeaders, filteredDetails);
-      
-      let prevMonthCompareMetrics = prevMonthFullMetrics;
-      
-      if (latestMonthKey === thisMonthCalendarKey) {
-        const currentDay = today.getDate();
-        const daysInPrevMonth = new Date(prevMonthDate.getFullYear(), prevMonthDate.getMonth() + 1, 0).getDate();
-        const compareDuration = Math.min(currentDay, daysInPrevMonth);
-        const startDayOfPrev = daysInPrevMonth - compareDuration + 1;
-        
-        prevMonthCompareMetrics = getMonthMetricsExactMTD(prevMonthKey, startDayOfPrev, daysInPrevMonth, filteredHeaders, filteredDetails);
-      }
-
-      const salesGrowth = prevMonthCompareMetrics.sales > 0 ? ((thisMonthMetrics.sales - prevMonthCompareMetrics.sales) / prevMonthCompareMetrics.sales) * 100 : 0;
-      const profitGrowth = prevMonthCompareMetrics.profit > 0 ? ((thisMonthMetrics.profit - prevMonthCompareMetrics.profit) / prevMonthCompareMetrics.profit) * 100 : 0;
-      const daysGrowth = prevMonthCompareMetrics.workingDays > 0 ? ((thisMonthMetrics.workingDays - prevMonthCompareMetrics.workingDays) / prevMonthCompareMetrics.workingDays) * 100 : 0;
-
-      const monthlyKPIs = {
-        sales: { thisMonth: thisMonthMetrics.sales, prevMonth: prevMonthFullMetrics.sales, growth: salesGrowth },
-        profit: { thisMonth: thisMonthMetrics.profit, prevMonth: prevMonthFullMetrics.profit, growth: profitGrowth },
-        workingDays: { thisMonth: thisMonthMetrics.workingDays, prevMonth: prevMonthFullMetrics.workingDays, growth: daysGrowth }
-      };
-
       // Top Profit Products & Top Margin Products
       const topProfitProducts = [...calculations]
         .sort((a: any, b: any) => b.profit - a.profit)
@@ -476,30 +423,13 @@ export function DashboardDataProvider({ children }: { children: React.ReactNode 
       const { topRevenueCustomers, topProfitCustomers, topRevenueRoutes, topProfitRoutes, customerRevisitAlerts } =
         customerMetrics(filteredDetails, headerMap, invoiceGrossMap, rawData);
       const routeVisitForecasts = routeVisitForecastsFor(filteredRoutes, calculations, filteredDetails, filteredHeaders);
-      const { activeOverrides, creditCustomers, chequeCustomers, returnedCustomers, creditSummary, chequeSummary, returnedSummary } =
-        creditAndCheques(filteredHeaders, rawData, trackingOverrides, pendingSyncQueue, chequeReturns);
-      const { balanceCash, balanceBank1, balanceBank2, balanceAC, balanceProfit } = cashBalances(cashConfig, cashTransactions);
-
-      const isPelmadullaRow = (x: any) => x.sector?.toLowerCase() === 'pelmadulla';
-      const owedToUs = receivables(rawData.salesHeaders.filter(isPelmadullaRow), activeOverrides, chequeReturns);
-
       setData({
-        netWorthAuto: {
-          stock_value_pelmadulla: stockValueAtCost(rawData.stocks.filter(isPelmadullaRow)),
-          receivables_credit: owedToUs.credit,
-          receivables_cheques: owedToUs.cheques,
-          cash_on_hand: round2(balanceCash),
-          bank_1: round2(balanceBank1),
-          bank_2: round2(balanceBank2),
-          ac_account: round2(balanceAC),
-          supplier_credit: supplierOwed(cashConfig?.supplier_credits, cashConfig?.supplier_cheques),
-        },
+        stockValuePelmadulla: stockValueAtCost(rawData.stocks.filter(isPelmadulla)),
         calculations,
         salesTrend: result.salesTrend,
         monthlyBreakdown: result.monthlyBreakdown,
         routeList,
         kpis,
-        monthlyKPIs,
         topProfitProducts,
         topMarginProducts,
         topRevenueCustomers,
@@ -508,26 +438,10 @@ export function DashboardDataProvider({ children }: { children: React.ReactNode 
         topProfitRoutes,
         customerRevisitAlerts,
         routeVisitForecasts,
-        lastSynced: new Date().toLocaleString(),
+        lastSynced: rawData.fetchedAt,
         modelInfo: getModelInfo(),
         forecastAccuracy: accuracy.summary,
-        sectorData: { sector: selectedSector, headers: filteredHeaders, details: filteredDetails },
-        creditCustomers,
-        chequeCustomers,
-        creditSummary,
-        chequeSummary,
-        returnedCustomers,
-        returnedSummary,
-        cashConfig,
-        cashTransactions,
-        cashBalances: {
-          cash_on_hand: balanceCash,
-          bank_1: balanceBank1,
-          bank_2: balanceBank2,
-          ac_account: balanceAC,
-          profit_management: balanceProfit
-        },
-        pendingCashSyncCount: pendingCashSyncQueue.length
+        sectorData: { sector: selectedSector, headers: filteredHeaders, details: filteredDetails }
       });
       setError(null);
     } catch (err: any) {
@@ -535,11 +449,50 @@ export function DashboardDataProvider({ children }: { children: React.ReactNode 
     } finally {
       setLoading(false);
     }
-  }, [rawData, selectedSector, trackingOverrides, chequeReturns, cashConfig, cashTransactions, pendingCashSyncQueue]);
+  }, [rawData, selectedSector]);
+
+  // Credit, cheque and cash figures are separate so that recording a payment
+  // does not rebuild the whole sales analysis (that froze the screen)
+  const credit = useMemo(() => {
+    if (!rawData) return null;
+    const ofSector = (x: any) => selectedSector === 'All' || x.sector?.toLowerCase() === selectedSector.toLowerCase();
+    const { creditCustomers, chequeCustomers, returnedCustomers, creditSummary, chequeSummary, returnedSummary, activeOverrides } =
+      creditAndCheques(rawData.salesHeaders.filter(ofSector), rawData, trackingOverrides, pendingSyncQueue, chequeReturns);
+    const owedToUs = receivables(rawData.salesHeaders.filter((h: any) => h.sector?.toLowerCase() === 'pelmadulla'), activeOverrides, chequeReturns);
+    return {
+      lists: { creditCustomers, chequeCustomers, returnedCustomers, creditSummary, chequeSummary, returnedSummary },
+      owedToUs,
+    };
+  }, [rawData, selectedSector, trackingOverrides, chequeReturns]);
+
+  const cash = useMemo(() => {
+    const { balanceCash, balanceBank1, balanceBank2, balanceAC, balanceProfit } = cashBalances(cashConfig, cashTransactions);
+    return {
+      cash_on_hand: balanceCash,
+      bank_1: balanceBank1,
+      bank_2: balanceBank2,
+      ac_account: balanceAC,
+      profit_management: balanceProfit,
+    };
+  }, [cashConfig, cashTransactions]);
+
+  const netWorthAuto = useMemo(() => (!credit ? {} : {
+    stock_value_pelmadulla: data.stockValuePelmadulla,
+    receivables_credit: credit.owedToUs.credit,
+    receivables_cheques: credit.owedToUs.cheques,
+    cash_on_hand: round2(cash.cash_on_hand),
+    bank_1: round2(cash.bank_1),
+    bank_2: round2(cash.bank_2),
+    ac_account: round2(cash.ac_account),
+    supplier_credit: supplierOwed(cashConfig?.supplier_credits, cashConfig?.supplier_cheques),
+  }), [credit, cash, data.stockValuePelmadulla, cashConfig]);
 
   return (
     <DashboardDataContext.Provider value={{
       ...data,
+      ...credit?.lists,
+      netWorthAuto,
+      cashBalances: cash,
       loading,
       fastLoad,
       error,

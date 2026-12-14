@@ -1,17 +1,22 @@
 export const theme = {
   colors: {
-    background: '#f5f6fa',
+    brand: '#0f4a3c',       // headers and the dashboard hero (Ceylon green)
+    brandSub: '#a8cdbf',    // secondary text on the brand colour
+    amber: '#e0a030',       // the unfinished month in charts
+    upOnBrand: '#8ff0c0',
+    downOnBrand: '#ffab9c',
+    background: '#f4f6f4',
     card: '#ffffff',
-    border: '#eef0f6',
-    text: '#1a1d2e',
-    textSecondary: '#6b7280',
-    blue: '#2563eb',
-    blueBg: '#eff6ff',
-    green: '#059669',
+    border: '#e3e9e5',
+    text: '#132a23',
+    textSecondary: '#62716b',
+    blue: '#0f6e56',
+    blueBg: '#e3f1ec',
+    green: '#0f7a4f',
     greenBg: '#ecfdf5',
     yellow: '#d97706',
     yellowBg: '#fffbeb',
-    red: '#dc2626',
+    red: '#c4321f',
     redBg: '#fef2f2',
     orange: '#ea580c',
     orangeBg: '#fff7ed',
@@ -24,9 +29,9 @@ export const theme = {
     xl: 32,
   },
   radius: {
-    sm: 8,
-    md: 12,
-    lg: 16,
+    sm: 12,
+    md: 18,
+    lg: 22,
     full: 9999,
   },
   shadows: {

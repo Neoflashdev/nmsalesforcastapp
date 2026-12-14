@@ -727,6 +727,41 @@ export const styles = StyleSheet.create({
     marginBottom: 12,
   },
   // ── Premium Supplier Modal Styles ──────────────────────────────────
+  sellerNameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  sellerNameInput: {
+    flex: 1,
+  },
+  sellerToggle: {
+    width: 44,
+    height: 44,
+    borderRadius: theme.radius.full,
+    backgroundColor: theme.colors.blueBg,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sellerList: {
+    maxHeight: 150,
+    marginTop: 6,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    borderRadius: theme.radius.sm,
+  },
+  sellerOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+  },
+  sellerOptionText: {
+    fontFamily: 'Inter_500Medium',
+    fontSize: 14,
+    color: theme.colors.text,
+  },
   supplierModalCard: {
     width: '100%',
     backgroundColor: theme.colors.card,
@@ -839,7 +874,7 @@ export const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 12,
+    borderRadius: theme.radius.full,
     paddingVertical: 14,
     marginTop: 4,
     shadowColor: '#000',

@@ -55,16 +55,16 @@ import FixedExpensesModal from './FixedExpensesModal';
 
 /** Moved unchanged from app/cash-management.tsx. */
 export default function EditAccountModal(props: any) {
-  const { clickedButton, editingAccountBalance, editingAccountKey, editingAccountName, handleSaveSingleAccount, setEditingAccountBalance, setEditingAccountName, setSingleAccountModalVisible, singleAccountModalVisible } = props;
+  const { busy, editingAccountBalance, editingAccountKey, editingAccountName, handleSaveSingleAccount, setEditingAccountBalance, setEditingAccountName, setSingleAccountModalVisible, singleAccountModalVisible } = props;
   return (
     <>
     {/* Edit Single Account Modal */}
     {(() => {
       const activeTheme = editingAccountKey ? {
         cash_on_hand: { color: theme.colors.blue, bg: theme.colors.blueBg, icon: Wallet, label: 'Cash Wallet' },
-        bank_1: { color: '#b8a000', bg: '#fffde7', icon: CreditCard, label: 'BOC Bank' },
-        bank_2: { color: '#F37C1E', bg: '#fff3e8', icon: CreditCard, label: 'Sampath Bank' },
-        ac_account: { color: '#8b5cf6', bg: '#f5f3ff', icon: Banknote, label: 'A/C Account' },
+        bank_1: { color: theme.colors.blue, bg: theme.colors.blueBg, icon: CreditCard, label: 'BOC Bank' },
+        bank_2: { color: theme.colors.blue, bg: theme.colors.blueBg, icon: CreditCard, label: 'Sampath Bank' },
+        ac_account: { color: theme.colors.blue, bg: theme.colors.blueBg, icon: Banknote, label: 'A/C Account' },
         profit_management: { color: theme.colors.green, bg: theme.colors.greenBg, icon: TrendingUp, label: 'Profit Management' },
       }[editingAccountKey as 'cash_on_hand' | 'bank_1' | 'bank_2' | 'ac_account' | 'profit_management'] : { color: theme.colors.blue, bg: theme.colors.blueBg, icon: Wallet, label: 'Cash Wallet' };
       
@@ -135,16 +135,15 @@ export default function EditAccountModal(props: any) {
                     {
                       backgroundColor: activeTheme.color,
                       shadowColor: activeTheme.color,
-                    },
-                    clickedButton === 'save_account' && styles.accSaveButtonDone
+                    }
                   ]}
                   onPress={handleSaveSingleAccount}
-                  disabled={clickedButton === 'save_account'}
+                  disabled={busy !== null}
                   activeOpacity={0.8}
                 >
-                  {clickedButton === 'save_account' ? (
-                    <Check size={20} color="#ffffff" />
-                  ) : (
+                  {busy === 'save_account' ? (
+                <ActivityIndicator size="small" color="#ffffff" />
+              ) : (
                     <Text style={styles.accSaveButtonText}>Save Changes</Text>
                   )}
                 </TouchableOpacity>

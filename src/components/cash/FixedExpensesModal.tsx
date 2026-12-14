@@ -54,7 +54,7 @@ import CategoriesModal from './CategoriesModal';
 
 /** Moved unchanged from app/cash-management.tsx. */
 export default function FixedExpensesModal(props: any) {
-  const { currentMonthFixedExpenses, fixedExpenseAmount, fixedExpenseName, fixedExpensePayDate, fixedModalVisible, handleAddFixedExpense, handleDeleteFixedExpense, setFixedDatePickerVisible, setFixedExpenseAmount, setFixedExpenseName, setFixedModalVisible } = props;
+  const { busy, currentMonthFixedExpenses, fixedExpenseAmount, fixedExpenseName, fixedExpensePayDate, fixedModalVisible, handleAddFixedExpense, handleDeleteFixedExpense, setFixedDatePickerVisible, setFixedExpenseAmount, setFixedExpenseName, setFixedModalVisible } = props;
   return (
     <>
     {/* Fixed Expenses Management Modal */}
@@ -112,9 +112,16 @@ export default function FixedExpensesModal(props: any) {
               <TouchableOpacity
                 style={[styles.addFixedExpenseBtn, { backgroundColor: theme.colors.blue }]}
                 onPress={handleAddFixedExpense}
+                disabled={busy !== null}
               >
-                <Plus size={16} color="#ffffff" style={{ marginRight: 6 }} />
-                <Text style={styles.addFixedExpenseBtnText}>Add Fixed Expense</Text>
+                {busy === 'add_fixed' ? (
+                  <ActivityIndicator size="small" color="#ffffff" />
+                ) : (
+                  <>
+                    <Plus size={16} color="#ffffff" style={{ marginRight: 6 }} />
+                    <Text style={styles.addFixedExpenseBtnText}>Add Fixed Expense</Text>
+                  </>
+                )}
               </TouchableOpacity>
             </View>
 
@@ -133,8 +140,10 @@ export default function FixedExpensesModal(props: any) {
                         Rs. {expense.amount.toLocaleString('en-IN')} • Due: {expense.pay_date && expense.pay_date.length >= 10 ? expense.pay_date.substring(5) : expense.pay_date}
                       </Text>
                     </View>
-                    <TouchableOpacity onPress={() => handleDeleteFixedExpense(expense.id)}>
-                      <Trash2 size={16} color={theme.colors.red} />
+                    <TouchableOpacity onPress={() => handleDeleteFixedExpense(expense.id)} disabled={busy !== null} hitSlop={8}>
+                      {busy === `fixed:${expense.id}`
+                        ? <ActivityIndicator size="small" color={theme.colors.red} />
+                        : <Trash2 size={16} color={theme.colors.red} />}
                     </TouchableOpacity>
                   </View>
                 ))

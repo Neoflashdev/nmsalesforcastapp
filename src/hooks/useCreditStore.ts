@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import * as FileSystem from 'expo-file-system/legacy';
 import { supabase } from '../services/supabase';
 import { getLocalISODate } from '../services/dashboardHelpers';
@@ -9,7 +9,13 @@ type AddCashTransaction = (date: string, type: any, account: any, amount: number
 /** Credit/cheque payment overrides and their offline sync queue. Moved unchanged from useDashboardData.tsx. */
 export function useCreditStore(rawData: any, addCashTransaction: AddCashTransaction) {
   const [trackingOverrides, setTrackingOverrides] = useState<Record<string, any>>({});
-  const [pendingSyncQueue, setPendingSyncQueue] = useState<any[]>([]);
+  const [pendingSyncQueue, setQueueState] = useState<any[]>([]);
+  // The latest queue, also for a sync or a tap that started before a re-render
+  const queueRef = useRef<any[]>([]);
+  const setPendingSyncQueue = (queue: any[]) => {
+    queueRef.current = queue;
+    setQueueState(queue);
+  };
   const [chequeReturns, setChequeReturns] = useState<Record<string, string>>({});
 
   // Saved straight to the database (no offline queue): the caller shows the error
@@ -106,7 +112,7 @@ export function useCreditStore(rawData: any, addCashTransaction: AddCashTransact
     }));
 
     // Use in-memory queue — no disk read needed (avoids blocking the UI)
-    let currentQueue: any[] = [...pendingSyncQueue];
+    let currentQueue: any[] = [...queueRef.current];
 
     const idx = currentQueue.findIndex(item => item.billNumber === billNumber);
     if (idx > -1) {
@@ -135,7 +141,7 @@ export function useCreditStore(rawData: any, addCashTransaction: AddCashTransact
         currentQueue = JSON.parse(content);
       }
     } catch (e) {
-      currentQueue = [...pendingSyncQueue];
+      currentQueue = [...queueRef.current];
     }
 
     if (currentQueue.length === 0) return;
@@ -165,13 +171,18 @@ export function useCreditStore(rawData: any, addCashTransaction: AddCashTransact
       }
     }
 
+    // Keep payments recorded while this sync was running; a newer one for a bill replaces its failed one
+    const handled = new Set(currentQueue.map(item => JSON.stringify(item)));
+    const newer = queueRef.current.filter(item => !handled.has(JSON.stringify(item)));
+    const queue = [...remainingQueue.filter(item => !newer.some(n => n.billNumber === item.billNumber)), ...newer];
+
     try {
-      await FileSystem.writeAsStringAsync(SYNC_QUEUE_FILE, JSON.stringify(remainingQueue, null, 2));
+      await FileSystem.writeAsStringAsync(SYNC_QUEUE_FILE, JSON.stringify(queue, null, 2));
     } catch (e) {
       console.error('Failed to save updated sync queue:', e);
     }
     
-    setPendingSyncQueue(remainingQueue);
+    setPendingSyncQueue(queue);
 
     if (remainingQueue.length > 0) {
       throw new Error(`${remainingQueue.length} items failed to synchronize.`);

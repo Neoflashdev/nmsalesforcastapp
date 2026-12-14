@@ -52,7 +52,7 @@ import TransactionModal from './TransactionModal';
 
 /** Moved unchanged from app/cash-management.tsx. */
 export default function TransferModal(props: any) {
-  const { clickedButton, getAccountLabel, handleSaveTransfer, setTransferAmount, setTransferDate, setTransferDescription, setTransferFromAccount, setTransferModalVisible, setTransferToAccount, transferAmount, transferDate, transferDescription, transferFromAccount, transferModalVisible, transferToAccount } = props;
+  const { busy, getAccountLabel, handleSaveTransfer, setTransferAmount, setTransferDate, setTransferDescription, setTransferFromAccount, setTransferModalVisible, setTransferToAccount, transferAmount, transferDate, transferDescription, transferFromAccount, transferModalVisible, transferToAccount } = props;
   return (
     <>
     {/* Transfer Funds Modal */}
@@ -92,15 +92,15 @@ export default function TransferModal(props: any) {
 
               {/* From Account */}
               <View style={styles.transferAccountCol}>
-                <Text style={styles.transferAccountLabel}>FROM</Text>
+                <Text style={styles.transferAccountLabel}>From</Text>
                 <View style={styles.transferAccountCards}>
                   {(['cash_on_hand', 'bank_1', 'bank_2', 'ac_account'] as const).map(acc => {
                     const isActive = transferFromAccount === acc;
                     const accountColors: Record<string, { bg: string; border: string; text: string }> = {
                       cash_on_hand: { bg: theme.colors.blueBg, border: theme.colors.blue, text: theme.colors.blue },
-                      bank_1: { bg: '#fffde7', border: '#FFDE00', text: '#b8a000' },
-                      bank_2: { bg: '#fff3e8', border: '#F37C1E', text: '#F37C1E' },
-                      ac_account: { bg: '#f5f3ff', border: '#8b5cf6', text: '#8b5cf6' },
+                      bank_1: { bg: theme.colors.blueBg, border: theme.colors.blue, text: theme.colors.blue },
+                      bank_2: { bg: theme.colors.blueBg, border: theme.colors.blue, text: theme.colors.blue },
+                      ac_account: { bg: theme.colors.blueBg, border: theme.colors.blue, text: theme.colors.blue },
                     };
                     const c = accountColors[acc];
                     return (
@@ -126,21 +126,21 @@ export default function TransferModal(props: any) {
               {/* Arrow */}
               <View style={styles.transferArrowCol}>
                 <View style={styles.transferArrowCircle}>
-                  <ArrowRightLeft size={16} color={theme.colors.orange} />
+                  <ArrowRightLeft size={16} color={theme.colors.blue} />
                 </View>
               </View>
 
               {/* To Account */}
               <View style={styles.transferAccountCol}>
-                <Text style={styles.transferAccountLabel}>TO</Text>
+                <Text style={styles.transferAccountLabel}>To</Text>
                 <View style={styles.transferAccountCards}>
                   {(['cash_on_hand', 'bank_1', 'bank_2', 'ac_account'] as const).map(acc => {
                     const isActive = transferToAccount === acc;
                     const accountColors: Record<string, { bg: string; border: string; text: string }> = {
                       cash_on_hand: { bg: theme.colors.blueBg, border: theme.colors.blue, text: theme.colors.blue },
-                      bank_1: { bg: '#fffde7', border: '#FFDE00', text: '#b8a000' },
-                      bank_2: { bg: '#fff3e8', border: '#F37C1E', text: '#F37C1E' },
-                      ac_account: { bg: '#f5f3ff', border: '#8b5cf6', text: '#8b5cf6' },
+                      bank_1: { bg: theme.colors.blueBg, border: theme.colors.blue, text: theme.colors.blue },
+                      bank_2: { bg: theme.colors.blueBg, border: theme.colors.blue, text: theme.colors.blue },
+                      ac_account: { bg: theme.colors.blueBg, border: theme.colors.blue, text: theme.colors.blue },
                     };
                     const c = accountColors[acc];
                     return (
@@ -209,18 +209,14 @@ export default function TransferModal(props: any) {
             {/* Complete Transfer Button */}
             <TouchableOpacity
               style={[
-                styles.transferSaveButton,
-                clickedButton === 'save_transfer' && styles.transferSaveButtonDone
+                styles.transferSaveButton
               ]}
               onPress={handleSaveTransfer}
-              disabled={clickedButton === 'save_transfer'}
+              disabled={busy !== null}
               activeOpacity={0.85}
             >
-              {clickedButton === 'save_transfer' ? (
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                  <Check size={18} color="#ffffff" />
-                  <Text style={styles.transferSaveButtonText}>Transfer Complete!</Text>
-                </View>
+              {busy === 'save_transfer' ? (
+                <ActivityIndicator size="small" color="#ffffff" />
               ) : (
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                   <ArrowRightLeft size={18} color="#ffffff" />

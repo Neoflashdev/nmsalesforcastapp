@@ -75,7 +75,6 @@ export interface DashboardData {
   monthlyBreakdown: any[];
   routeList: any[];
   kpis: any;
-  monthlyKPIs: any;
   topProfitProducts: any[];
   topMarginProducts: any[];
   topRevenueCustomers: any[];

@@ -53,7 +53,7 @@ import TransferModal from './TransferModal';
 
 /** Moved unchanged from app/cash-management.tsx. */
 export default function CategoriesModal(props: any) {
-  const { cashConfig, catModalVisible, handleAddCategory, handleDeleteCategory, newCategoryName, setCatModalVisible, setNewCategoryName } = props;
+  const { busy, cashConfig, catModalVisible, handleAddCategory, handleDeleteCategory, newCategoryName, setCatModalVisible, setNewCategoryName } = props;
   return (
     <>
     {/* Categories Management Modal */}
@@ -88,8 +88,11 @@ export default function CategoriesModal(props: any) {
               <TouchableOpacity
                 style={styles.addCategoryBtn}
                 onPress={handleAddCategory}
+                disabled={busy !== null}
               >
-                <Plus size={20} color="#ffffff" />
+                {busy === 'add_category'
+                  ? <ActivityIndicator size="small" color="#ffffff" />
+                  : <Plus size={20} color="#ffffff" />}
               </TouchableOpacity>
             </View>
 
@@ -99,8 +102,10 @@ export default function CategoriesModal(props: any) {
                 <View key={idx} style={styles.categoryItemRow}>
                   <Text style={styles.categoryItemName}>{cat}</Text>
                   {cat !== 'Other' && (
-                    <TouchableOpacity onPress={() => handleDeleteCategory(cat)}>
-                      <Trash2 size={16} color={theme.colors.red} />
+                    <TouchableOpacity onPress={() => handleDeleteCategory(cat)} disabled={busy !== null} hitSlop={8}>
+                      {busy === `cat:${cat}`
+                        ? <ActivityIndicator size="small" color={theme.colors.red} />
+                        : <Trash2 size={16} color={theme.colors.red} />}
                     </TouchableOpacity>
                   )}
                 </View>

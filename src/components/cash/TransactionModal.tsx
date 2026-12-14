@@ -51,7 +51,7 @@ import CustomCalendarModal from './CustomCalendarModal';
 
 /** Moved unchanged from app/cash-management.tsx. */
 export default function TransactionModal(props: any) {
-  const { cashConfig, clickedButton, getAccountLabel, handleSaveTransaction, handleSetTxType, setTxAccount, setTxAmount, setTxCategory, setTxDate, setTxDescription, setTxModalVisible, txAccount, txAmount, txCategory, txDate, txDescription, txId, txModalVisible, txType } = props;
+  const { cashConfig, busy, getAccountLabel, handleSaveTransaction, handleSetTxType, setTxAccount, setTxAmount, setTxCategory, setTxDate, setTxDescription, setTxModalVisible, txAccount, txAmount, txCategory, txDate, txDescription, txId, txModalVisible, txType } = props;
   return (
     <>
     {/* Transaction Entry/Edit Modal */}
@@ -158,32 +158,32 @@ export default function TransactionModal(props: any) {
                   </Text>
                 </TouchableOpacity>
                 <TouchableOpacity
-                  style={[styles.txAccChip, txAccount === 'bank_1' && { backgroundColor: '#fffde7', borderColor: '#FFDE00' }]}
+                  style={[styles.txAccChip, txAccount === 'bank_1' && { backgroundColor: theme.colors.blueBg, borderColor: theme.colors.blue }]}
                   onPress={() => setTxAccount('bank_1')}
                   activeOpacity={0.75}
                 >
-                  <CreditCard size={13} color={txAccount === 'bank_1' ? '#b8a000' : theme.colors.textSecondary} />
-                  <Text style={[styles.txAccChipText, txAccount === 'bank_1' && { color: '#b8a000', fontFamily: 'Inter_700Bold' }]}>
+                  <CreditCard size={13} color={txAccount === 'bank_1' ? theme.colors.blue : theme.colors.textSecondary} />
+                  <Text style={[styles.txAccChipText, txAccount === 'bank_1' && { color: theme.colors.blue, fontFamily: 'Inter_700Bold' }]}>
                     {getAccountLabel('bank_1')}
                   </Text>
                 </TouchableOpacity>
                 <TouchableOpacity
-                  style={[styles.txAccChip, txAccount === 'bank_2' && { backgroundColor: '#fff3e8', borderColor: '#F37C1E' }]}
+                  style={[styles.txAccChip, txAccount === 'bank_2' && { backgroundColor: theme.colors.blueBg, borderColor: theme.colors.blue }]}
                   onPress={() => setTxAccount('bank_2')}
                   activeOpacity={0.75}
                 >
-                  <CreditCard size={13} color={txAccount === 'bank_2' ? '#F37C1E' : theme.colors.textSecondary} />
-                  <Text style={[styles.txAccChipText, txAccount === 'bank_2' && { color: '#F37C1E', fontFamily: 'Inter_700Bold' }]}>
+                  <CreditCard size={13} color={txAccount === 'bank_2' ? theme.colors.blue : theme.colors.textSecondary} />
+                  <Text style={[styles.txAccChipText, txAccount === 'bank_2' && { color: theme.colors.blue, fontFamily: 'Inter_700Bold' }]}>
                     {getAccountLabel('bank_2')}
                   </Text>
                 </TouchableOpacity>
                 <TouchableOpacity
-                  style={[styles.txAccChip, txAccount === 'ac_account' && { backgroundColor: '#f5f3ff', borderColor: '#8b5cf6' }]}
+                  style={[styles.txAccChip, txAccount === 'ac_account' && { backgroundColor: theme.colors.blueBg, borderColor: theme.colors.blue }]}
                   onPress={() => setTxAccount('ac_account')}
                   activeOpacity={0.75}
                 >
-                  <Banknote size={13} color={txAccount === 'ac_account' ? '#8b5cf6' : theme.colors.textSecondary} />
-                  <Text style={[styles.txAccChipText, txAccount === 'ac_account' && { color: '#8b5cf6', fontFamily: 'Inter_700Bold' }]}>
+                  <Banknote size={13} color={txAccount === 'ac_account' ? theme.colors.blue : theme.colors.textSecondary} />
+                  <Text style={[styles.txAccChipText, txAccount === 'ac_account' && { color: theme.colors.blue, fontFamily: 'Inter_700Bold' }]}>
                     {getAccountLabel('ac_account')}
                   </Text>
                 </TouchableOpacity>
@@ -288,17 +288,13 @@ export default function TransactionModal(props: any) {
                 txType === 'expense' && { backgroundColor: theme.colors.red, shadowColor: theme.colors.red },
                 txType === 'income' && { backgroundColor: theme.colors.green, shadowColor: theme.colors.green },
                 txType === 'purchase' && { backgroundColor: theme.colors.yellow, shadowColor: theme.colors.yellow },
-                clickedButton === 'save_tx' && { backgroundColor: theme.colors.green, shadowColor: theme.colors.green },
               ]}
               onPress={handleSaveTransaction}
-              disabled={clickedButton === 'save_tx'}
+              disabled={busy !== null}
               activeOpacity={0.85}
             >
-              {clickedButton === 'save_tx' ? (
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                  <Check size={18} color="#ffffff" />
-                  <Text style={styles.txSaveButtonText}>Saved!</Text>
-                </View>
+              {busy === 'save_tx' ? (
+                <ActivityIndicator size="small" color="#ffffff" />
               ) : (
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                   {txId ? <Edit2 size={18} color="#ffffff" /> : <Plus size={18} color="#ffffff" />}

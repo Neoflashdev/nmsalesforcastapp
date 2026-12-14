@@ -104,11 +104,11 @@ function SidebarDrawer({ onClose }: SidebarDrawerProps) {
         {/* Header */}
         <View style={styles.drawerHeader}>
           <View>
-            <Text style={styles.brandTitle}>NM Distributors</Text>
+            <Text style={styles.brandTitle}>NM Stationaries</Text>
             <Text style={styles.brandSubtitle}>Sales & Ledger Hub</Text>
           </View>
           <TouchableOpacity style={styles.closeButton} onPress={onClose}>
-            <X color={theme.colors.textSecondary} size={20} />
+            <X color="#ffffff" size={20} />
           </TouchableOpacity>
         </View>
 
@@ -155,8 +155,9 @@ export default function TabLayout() {
       <Tabs
         screenOptions={{
           headerShown: true,
-          headerStyle: { backgroundColor: theme.colors.card },
-          headerTitleStyle: { fontFamily: 'Inter_600SemiBold' },
+          headerStyle: { backgroundColor: theme.colors.brand },
+          headerTitleStyle: { fontFamily: 'Inter_600SemiBold', color: '#ffffff' },
+          sceneStyle: { backgroundColor: theme.colors.background },
           headerShadowVisible: false,
           headerLeft: () => (
             // The touch area is the padding: hitSlop is clipped by the header on Android
@@ -167,14 +168,14 @@ export default function TabLayout() {
               accessibilityRole="button"
               accessibilityLabel="Open menu"
             >
-              <Menu color={theme.colors.text} size={24} />
+              <Menu color="#ffffff" size={24} />
             </TouchableOpacity>
           ),
           tabBarStyle: {
             backgroundColor: theme.colors.card,
             borderTopColor: theme.colors.border,
-            height: 60,
-            paddingBottom: 8,
+            height: 64,
+            paddingBottom: 10,
             paddingTop: 8,
           },
           tabBarActiveTintColor: theme.colors.blue,
@@ -263,7 +264,6 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.15,
     shadowRadius: 16,
     elevation: 16,
-    paddingTop: 50,
     paddingBottom: 24,
     display: 'flex',
     flexDirection: 'column',
@@ -271,9 +271,9 @@ const styles = StyleSheet.create({
   },
   drawerHeader: {
     paddingHorizontal: 24,
+    paddingTop: 50,
     paddingBottom: 24,
-    borderBottomWidth: 1,
-    borderBottomColor: theme.colors.border,
+    backgroundColor: theme.colors.brand,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -281,18 +281,18 @@ const styles = StyleSheet.create({
   brandTitle: {
     fontFamily: 'Inter_700Bold',
     fontSize: 20,
-    color: theme.colors.text,
+    color: '#ffffff',
   },
   brandSubtitle: {
     fontFamily: 'Inter_500Medium',
     fontSize: 12,
-    color: theme.colors.textSecondary,
+    color: theme.colors.brandSub,
     marginTop: 2,
   },
   closeButton: {
     padding: 8,
     borderRadius: theme.radius.full,
-    backgroundColor: theme.colors.background,
+    backgroundColor: 'rgba(255,255,255,0.12)',
   },
   menuContainer: {
     flex: 1,

@@ -1,4 +1,4 @@
-import { Stack } from 'expo-router';
+import { Stack, useSegments } from 'expo-router';
 import { theme } from '../src/theme';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -17,6 +17,10 @@ export default function RootLayout() {
     Inter_700Bold,
   });
 
+  // tabs and Cash Management have a green header; the other screens have a light one
+  const segments = useSegments() as string[];
+  const onBrand = segments.length === 0 || segments[0] === '(tabs)' || segments[0] === 'cash-management';
+
   useEffect(() => {
     if (loaded || error) {
       SplashScreen.hideAsync();
@@ -30,7 +34,7 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <DashboardDataProvider>
-        <StatusBar style="dark" />
+        <StatusBar style={onBrand ? 'light' : 'dark'} />
         <Stack
           screenOptions={{
             headerShown: false,

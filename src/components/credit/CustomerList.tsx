@@ -45,7 +45,7 @@ import AddSupplierModal from './AddSupplierModal';
 
 /** Moved unchanged from app/credit-management.tsx. */
 export default function CustomerList(props: any) {
-  const { activePaymentEditBillNum, activeTab, cashConfig, chequeSummary, clickedButtons, creditSummary, customerPhones, expandedCustomerId, filteredData, getBillAgeInDays, handleConfirmCheque, handleFinishCredit, handleReturnCheque, handleUndoReturn, returnedSummary, handleSavePayment, markClicked, paymentAccount, paymentAmountInput, searchQuery, setActiveDateEditBillNum, setActivePaymentEditBillNum, setActiveTab, setClickedButtons, setCustomerDatePickerVisible, setDateInput, setExpandedCustomerId, setPaymentAccount, setPaymentAmountInput, setSearchQuery, setShowCleared, showCleared, toggleExpandCustomer } = props;
+  const { busyBill, activePaymentEditBillNum, activeTab, cashConfig, chequeSummary, clickedButtons, creditSummary, customerPhones, expandedCustomerId, filteredData, getBillAgeInDays, handleConfirmCheque, handleFinishCredit, handleReturnCheque, handleUndoReturn, returnedSummary, handleSavePayment, markClicked, paymentAccount, paymentAmountInput, searchQuery, setActiveDateEditBillNum, setActivePaymentEditBillNum, setActiveTab, setClickedButtons, setCustomerDatePickerVisible, setDateInput, setExpandedCustomerId, setPaymentAccount, setPaymentAmountInput, setSearchQuery, setShowCleared, showCleared, toggleExpandCustomer } = props;
   return (
     <>
     <FlatList
@@ -367,8 +367,10 @@ export default function CustomerList(props: any) {
                           Cheque returned: {bill.returnedDate}
                         </Text>
                         {!bill.isFullyPaid && (
-                          <TouchableOpacity onPress={() => handleUndoReturn(bill.billNumber)}>
-                            <Text style={[styles.statsText, { textDecorationLine: 'underline' }]}>Undo return</Text>
+                          <TouchableOpacity onPress={() => handleUndoReturn(bill.billNumber)} disabled={busyBill !== null} hitSlop={8}>
+                            {busyBill === bill.billNumber
+                              ? <ActivityIndicator size="small" color={theme.colors.textSecondary} />
+                              : <Text style={[styles.statsText, { textDecorationLine: 'underline' }]}>Undo return</Text>}
                           </TouchableOpacity>
                         )}
                       </View>
@@ -648,10 +650,17 @@ export default function CustomerList(props: any) {
                         {!bill.isConfirmed && !bill.isFullyPaid && (
                           <TouchableOpacity
                             style={[styles.confirmChequeButton, { backgroundColor: theme.colors.red, marginTop: 8 }]}
+                            disabled={busyBill !== null}
                             onPress={() => handleReturnCheque(bill.billNumber, bill.remainingAmount, item.customerName)}
                           >
-                            <X size={14} color="#ffffff" style={{ marginRight: 6 }} />
-                            <Text style={styles.confirmChequeButtonText}>Cheque Returned</Text>
+                            {busyBill === bill.billNumber ? (
+                              <ActivityIndicator size="small" color="#ffffff" />
+                            ) : (
+                              <>
+                                <X size={14} color="#ffffff" style={{ marginRight: 6 }} />
+                                <Text style={styles.confirmChequeButtonText}>Cheque Returned</Text>
+                              </>
+                            )}
                           </TouchableOpacity>
                         )}
                       </View>

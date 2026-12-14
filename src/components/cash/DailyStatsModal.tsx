@@ -56,7 +56,7 @@ import EditAccountModal from './EditAccountModal';
 
 /** Moved unchanged from app/cash-management.tsx. */
 export default function DailyStatsModal(props: any) {
-  const { formatCurrency, handleAddSales, isTodaySalesAdded, setStatsModalVisible, statsModalVisible, todayStats } = props;
+  const { busy, formatCurrency, handleAddSales, isTodaySalesAdded, setStatsModalVisible, statsModalVisible, todayStats } = props;
   return (
     <>
     {/* Daily Stats Modal */}
@@ -131,9 +131,12 @@ export default function DailyStatsModal(props: any) {
               <TouchableOpacity
                 style={styles.statsDoneButton}
                 onPress={handleAddSales}
+                disabled={busy !== null}
                 activeOpacity={0.8}
               >
-                <Text style={styles.statsDoneButtonText}>Add Sales</Text>
+                {busy === 'add_sales'
+                  ? <ActivityIndicator size="small" color="#ffffff" />
+                  : <Text style={styles.statsDoneButtonText}>Add Sales</Text>}
               </TouchableOpacity>
             )}
           </ScrollView>

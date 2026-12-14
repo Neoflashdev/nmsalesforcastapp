@@ -4,6 +4,7 @@ import { useDashboardData } from '../../src/hooks/useDashboardData';
 import { theme } from '../../src/theme';
 import { MotiView } from 'moti';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import ForecastAccuracyCard from '../../src/components/ForecastAccuracyCard';
 
 export default function ReportsScreen() {
   const { 
@@ -16,6 +17,8 @@ export default function ReportsScreen() {
     topRevenueRoutes,
     topProfitRoutes,
     customerRevisitAlerts,
+    forecastAccuracy,
+    modelInfo,
   } = useDashboardData();
 
   if (loading) {
@@ -29,13 +32,24 @@ export default function ReportsScreen() {
   const all = calculations;
   const topRev = [...all].sort((a, b) => b.revenue - a.revenue).slice(0, 5);
   const dead = all.filter((c: any) => c.status === 'dead' || c.daysSinceLastSale > 90).sort((a: any, b: any) => b.stockValue - a.stockValue).slice(0, 5);
-  const fast = all.filter((c: any) => c.growthRate > 5 && c.totalQty > 0).sort((a: any, b: any) => b.growthRate - a.growthRate).slice(0, 7);
+  const fast = all.filter((c: any) => c.movement === 'Fast').sort((a: any, b: any) => b.activeWeeks - a.activeWeeks || b.profit12m - a.profit12m);
+  const growing = all.filter((c: any) => c.growthRate > 5 && c.totalQty > 0).sort((a: any, b: any) => b.growthRate - a.growthRate).slice(0, 7);
+  const declining = all.filter((c: any) => c.growthRate < -10 && c.totalQty > 0).sort((a: any, b: any) => a.growthRate - b.growthRate).slice(0, 7);
   const smart = [...all].sort((a: any, b: any) => b.smartScore - a.smartScore).slice(0, 7);
   const turnover = all.filter((c: any) => c.gmroi !== null).sort((a: any, b: any) => b.gmroi - a.gmroi).slice(0, 7);
   
-  const abcA = all.filter((c: any) => c.abcClass === 'A').length;
-  const abcB = all.filter((c: any) => c.abcClass === 'B').length;
-  const abcC = all.filter((c: any) => c.abcClass === 'C').length;
+  // Same classes as the Purchase Planner (A-Fast, B-Slow ...)
+  const abcRows = [
+    { cls: 'A', label: 'A Class (Top 80% Profit)', color: theme.colors.blue },
+    { cls: 'B', label: 'B Class (Next 15% Profit)', color: theme.colors.green },
+    { cls: 'C', label: 'C Class (Rest / No Profit)', color: theme.colors.textSecondary },
+  ].map((row) => {
+    const items = all.filter((c: any) => c.abcClass === row.cls);
+    const moves = ['Fast', 'Medium', 'Slow', 'Non']
+      .map((m) => `${m} ${items.filter((c: any) => c.movement === m).length}`)
+      .join(' · ');
+    return { ...row, count: items.length, share: all.length ? (items.length / all.length) * 100 : 0, moves };
+  });
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
@@ -44,6 +58,8 @@ export default function ReportsScreen() {
       </View>
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         
+        <ForecastAccuracyCard summary={forecastAccuracy} trainedAt={modelInfo?.trainedAt} />
+
         {/* Product Performance Section Header */}
         <Text style={styles.sectionHeader}>📦 Product Performance</Text>
 
@@ -118,18 +134,17 @@ export default function ReportsScreen() {
           style={styles.card}
         >
           <Text style={styles.cardTitle}>📊 ABC Analysis</Text>
-          <View style={styles.listItem}>
-            <View style={styles.rowBetween}><Text style={styles.itemTitle}>A Class (Top 80% Profit)</Text><Text style={[styles.itemTitleBold, { color: theme.colors.blue }]}>{abcA}</Text></View>
-            <View style={styles.progressBarBg}><View style={[styles.progressBarFill, { width: '70%' }]} /></View>
-          </View>
-          <View style={styles.listItem}>
-            <View style={styles.rowBetween}><Text style={styles.itemTitle}>B Class (Next 15% Profit)</Text><Text style={[styles.itemTitleBold, { color: theme.colors.green }]}>{abcB}</Text></View>
-            <View style={styles.progressBarBg}><View style={[styles.progressBarFill, { width: '20%', backgroundColor: theme.colors.green }]} /></View>
-          </View>
-          <View style={styles.listItem}>
-            <View style={styles.rowBetween}><Text style={styles.itemTitle}>C Class (Rest / No Profit)</Text><Text style={styles.itemTitleBold}>{abcC}</Text></View>
-            <View style={styles.progressBarBg}><View style={[styles.progressBarFill, { width: '10%', backgroundColor: theme.colors.textSecondary }]} /></View>
-          </View>
+          {abcRows.map((row) => (
+            <View key={row.cls} style={styles.listItem}>
+              <View style={styles.rowBetween}>
+                <Text style={styles.itemTitle}>{row.label}</Text>
+                <Text style={[styles.itemTitleBold, { color: row.color }]}>{row.count} ({Math.round(row.share)}%)</Text>
+              </View>
+              <View style={styles.progressBarBg}><View style={[styles.progressBarFill, { width: `${row.share}%`, backgroundColor: row.color }]} /></View>
+              <Text style={styles.moveText}>{row.moves}</Text>
+            </View>
+          ))}
+          <Text style={styles.moveText}>Fast = sold in 18+ of the last 26 weeks, Medium 8–17, Slow 1–7, Non 0.</Text>
         </MotiView>
 
         {/* Customer Performance Section Header */}
@@ -267,12 +282,50 @@ export default function ReportsScreen() {
           transition={{ type: 'timing', duration: 300, delay: 450 }}
           style={styles.card}
         >
-          <Text style={styles.cardTitle}>📈 Fast Movers</Text>
-          {fast.map((item: any) => (
+          <Text style={styles.cardTitle}>⚡ Fast Movers ({fast.length})</Text>
+          {fast.length === 0 && <Text style={styles.itemTitle}>No Fast items</Text>}
+          {fast.slice(0, 7).map((item: any) => (
+            <View key={item.productId} style={styles.listItem}>
+              <View style={styles.rowBetween}>
+                <Text style={styles.itemTitle}>{item.productName}</Text>
+                <Text style={[styles.itemTitleBold, { color: theme.colors.green }]}>{item.itemClass} · {item.activeWeeks}/26 wk</Text>
+              </View>
+            </View>
+          ))}
+        </MotiView>
+
+        {/* Growing */}
+        <MotiView
+          from={{ opacity: 0, scale: 0.95 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={{ type: 'timing', duration: 300, delay: 475 }}
+          style={styles.card}
+        >
+          <Text style={styles.cardTitle}>📈 Growing (sales up)</Text>
+          {growing.map((item: any) => (
             <View key={item.productId} style={styles.listItem}>
               <View style={styles.rowBetween}>
                 <Text style={styles.itemTitle}>{item.productName}</Text>
                 <Text style={[styles.itemTitleBold, { color: theme.colors.green }]}>+{item.growthRate}%</Text>
+              </View>
+            </View>
+          ))}
+        </MotiView>
+
+        {/* Declining */}
+        <MotiView
+          from={{ opacity: 0, scale: 0.95 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={{ type: 'timing', duration: 300, delay: 490 }}
+          style={styles.card}
+        >
+          <Text style={styles.cardTitle}>📉 Declining (sales down)</Text>
+          {declining.length === 0 && <Text style={styles.itemTitle}>✅ None</Text>}
+          {declining.map((item: any) => (
+            <View key={item.productId} style={styles.listItem}>
+              <View style={styles.rowBetween}>
+                <Text style={styles.itemTitle}>{item.productName}</Text>
+                <Text style={[styles.itemTitleBold, { color: theme.colors.red }]}>{item.growthRate}%</Text>
               </View>
             </View>
           ))}
@@ -373,6 +426,7 @@ const styles = StyleSheet.create({
   listItem: { marginBottom: 12 },
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 },
   itemTitle: { fontFamily: 'Inter_500Medium', fontSize: 13, color: theme.colors.text, flex: 1, marginRight: 8 },
+  moveText: { fontFamily: 'Inter_500Medium', fontSize: 11, color: theme.colors.textSecondary, marginTop: 4 },
   itemTitleBold: { fontFamily: 'Inter_600SemiBold', fontSize: 13, color: theme.colors.text },
   progressBarBg: { height: 6, backgroundColor: theme.colors.background, borderRadius: 3 },
   progressBarFill: { height: '100%', backgroundColor: theme.colors.blue, borderRadius: 3 },

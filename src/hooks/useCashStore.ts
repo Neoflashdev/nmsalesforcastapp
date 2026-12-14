@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import * as FileSystem from 'expo-file-system/legacy';
 import { supabase } from '../services/supabase';
 import { generateUUID } from '../services/dashboardHelpers';
@@ -9,7 +9,14 @@ import type { CashConfig, CashTransaction, FixedExpense, SupplierCredit, Supplie
 export function useCashStore() {
   const [cashConfig, setCashConfig] = useState<CashConfig | null>(null);
   const [cashTransactions, setCashTransactions] = useState<CashTransaction[]>([]);
-  const [pendingCashSyncQueue, setPendingCashSyncQueue] = useState<any[]>([]);
+  const [pendingCashSyncQueue, setQueueState] = useState<any[]>([]);
+  // Two writes in one tap (mark a bill paid, then log the payment) run before
+  // React re-renders, so the next one has to read the queue from here
+  const queueRef = useRef<any[]>([]);
+  const setPendingCashSyncQueue = (queue: any[]) => {
+    queueRef.current = queue;
+    setQueueState(queue);
+  };
 
   const initializeCashConfig = async (
     startingCash: number,
@@ -48,7 +55,7 @@ export function useCashStore() {
       data: updatedConfig
     };
 
-    let currentQueue = [...pendingCashSyncQueue].filter(item => item.table !== 'cash_config');
+    let currentQueue = [...queueRef.current].filter(item => item.table !== 'cash_config');
     currentQueue.push(queueItem);
     setPendingCashSyncQueue(currentQueue);
 
@@ -95,7 +102,7 @@ export function useCashStore() {
       data: newTransaction
     };
 
-    const currentQueue = [...pendingCashSyncQueue, queueItem];
+    const currentQueue = [...queueRef.current, queueItem];
     setPendingCashSyncQueue(currentQueue);
 
     // Defer all serialization + disk writes past the current render frame
@@ -142,7 +149,7 @@ export function useCashStore() {
       data: tx
     }));
 
-    const currentQueue = [...pendingCashSyncQueue, ...queueItems];
+    const currentQueue = [...queueRef.current, ...queueItems];
     setPendingCashSyncQueue(currentQueue);
 
     // Defer all serialization + disk writes past the current render frame
@@ -177,7 +184,7 @@ export function useCashStore() {
       data: { date, type, account, amount, category, description }
     };
 
-    let currentQueue = pendingCashSyncQueue.filter(item => !(item.id === id && item.action === 'update'));
+    let currentQueue = queueRef.current.filter(item => !(item.id === id && item.action === 'update'));
     const insertIdx = currentQueue.findIndex(item => item.id === id && item.action === 'insert');
     if (insertIdx > -1) {
       currentQueue[insertIdx].data = { ...currentQueue[insertIdx].data, date, type, account, amount, category, description };
@@ -200,8 +207,8 @@ export function useCashStore() {
     const updatedTransactions = cashTransactions.filter(tx => tx.id !== id);
     setCashTransactions(updatedTransactions);
 
-    let currentQueue = pendingCashSyncQueue.filter(item => !(item.id === id && item.action === 'insert'));
-    const wasInsertedOffline = pendingCashSyncQueue.some(item => item.id === id && item.action === 'insert');
+    let currentQueue = queueRef.current.filter(item => !(item.id === id && item.action === 'insert'));
+    const wasInsertedOffline = queueRef.current.some(item => item.id === id && item.action === 'insert');
     if (!wasInsertedOffline) {
       currentQueue.push({
         id,
@@ -233,7 +240,7 @@ export function useCashStore() {
       data: { categories }
     };
 
-    let currentQueue = pendingCashSyncQueue.filter(item => item.id !== 'categories');
+    let currentQueue = queueRef.current.filter(item => item.id !== 'categories');
     currentQueue.push(queueItem);
     setPendingCashSyncQueue(currentQueue);
 
@@ -259,7 +266,7 @@ export function useCashStore() {
       data: { fixed_expenses: fixedExpenses }
     };
 
-    let currentQueue = pendingCashSyncQueue.filter(item => item.id !== 'fixed_expenses');
+    let currentQueue = queueRef.current.filter(item => item.id !== 'fixed_expenses');
     currentQueue.push(queueItem);
     setPendingCashSyncQueue(currentQueue);
 
@@ -285,7 +292,7 @@ export function useCashStore() {
       data: { supplier_credits: supplierCredits }
     };
 
-    let currentQueue = pendingCashSyncQueue.filter(item => item.id !== 'supplier_credits');
+    let currentQueue = queueRef.current.filter(item => item.id !== 'supplier_credits');
     currentQueue.push(queueItem);
     setPendingCashSyncQueue(currentQueue);
 
@@ -311,7 +318,7 @@ export function useCashStore() {
       data: { supplier_cheques: supplierCheques }
     };
 
-    let currentQueue = pendingCashSyncQueue.filter(item => item.id !== 'supplier_cheques');
+    let currentQueue = queueRef.current.filter(item => item.id !== 'supplier_cheques');
     currentQueue.push(queueItem);
     setPendingCashSyncQueue(currentQueue);
 
@@ -353,7 +360,7 @@ export function useCashStore() {
       }
     };
 
-    let currentQueue = pendingCashSyncQueue.filter(item => item.id !== 'config_names');
+    let currentQueue = queueRef.current.filter(item => item.id !== 'config_names');
     currentQueue.push(queueItem);
     setPendingCashSyncQueue(currentQueue);
 
@@ -376,7 +383,7 @@ export function useCashStore() {
         currentQueue = JSON.parse(content);
       }
     } catch (e) {
-      currentQueue = [...pendingCashSyncQueue];
+      currentQueue = [...queueRef.current];
     }
 
     if (currentQueue.length === 0) return;
@@ -438,6 +445,10 @@ export function useCashStore() {
         remainingQueue.push(qItem);
       }
     }
+
+    // Keep anything queued while this sync was running
+    const handled = new Set(currentQueue.map(item => JSON.stringify(item)));
+    remainingQueue.push(...queueRef.current.filter(item => !handled.has(JSON.stringify(item))));
 
     try {
       await FileSystem.writeAsStringAsync(CASH_SYNC_QUEUE_FILE, JSON.stringify(remainingQueue, null, 2));

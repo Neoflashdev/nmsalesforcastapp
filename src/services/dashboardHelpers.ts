@@ -42,45 +42,6 @@ export const getAgeInDays = (dateStr: string): number => {
   }
 };
 
-export const getMonthMetricsExact = (
-  monthKey: string, 
-  headers: any[], 
-  details: any[]
-) => {
-  const mHeaders = headers.filter(h => (h.date || h.created_at).substring(0, 7) === monthKey);
-  const headerIds = new Set(mHeaders.map(h => h.id));
-  const mDetails = details.filter(d => headerIds.has(d.sales_header_id));
-
-  const sales = mHeaders.reduce((s, h) => s + (h.grand_total || 0), 0);
-  const profit = mDetails.reduce((s, d) => s + (d.profit || 0), 0);
-  const workingDays = new Set(mHeaders.map(h => (h.date || h.created_at).substring(0, 10))).size;
-
-  return { sales, profit, workingDays };
-};
-
-export const getMonthMetricsExactMTD = (
-  monthKey: string, 
-  startDay: number, 
-  endDay: number, 
-  headers: any[], 
-  details: any[]
-) => {
-  const mHeaders = headers.filter(h => {
-    const dateStr = h.date || h.created_at;
-    if (dateStr.substring(0, 7) !== monthKey) return false;
-    const day = parseInt(dateStr.substring(8, 10), 10);
-    return day >= startDay && day <= endDay;
-  });
-  const headerIds = new Set(mHeaders.map(h => h.id));
-  const mDetails = details.filter(d => headerIds.has(d.sales_header_id));
-
-  const sales = mHeaders.reduce((s, h) => s + (h.grand_total || 0), 0);
-  const profit = mDetails.reduce((s, d) => s + (d.profit || 0), 0);
-  const workingDays = new Set(mHeaders.map(h => (h.date || h.created_at).substring(0, 10))).size;
-
-  return { sales, profit, workingDays };
-};
-
 export const getLocalISODate = () => {
   const d = new Date();
   const year = d.getFullYear();
